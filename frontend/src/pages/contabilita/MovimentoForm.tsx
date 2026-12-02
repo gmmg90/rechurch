@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Wallet, Paperclip, X, Download, FileText, Image } from 'lucide-react'
+import { ArrowLeft, Wallet, Paperclip, X, Download, FileText, Image, Lock } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { contabilitaApi } from '../../api/client'
-import { useChiese } from '../../components/ChiesaSelect'
+import { ContoSelect, useConti } from './ContiGiroconti'
+import { erroreApi } from '../../utils/date'
 import { useAuth } from '../../contexts/AuthContext'
 
 const today = () => new Date().toISOString().split('T')[0]
@@ -35,8 +36,8 @@ interface FormState {
   numero_documento: string
   metodo_pagamento: string
   note: string
-  /** '' = cassa della parrocchia, altrimenti id della chiesa */
-  cassa: string
+  /** Conto (contanti o banca) del movimento: determina anche la cassa */
+  conto: string
 }
 
 const emptyForm = (): FormState => ({
@@ -49,7 +50,7 @@ const emptyForm = (): FormState => ({
   numero_documento: '',
   metodo_pagamento: '',
   note: '',
-  cassa: '',
+  conto: '',
 })
 
 function fileIcon(nome: string) {
@@ -59,7 +60,7 @@ function fileIcon(nome: string) {
 }
 
 export default function MovimentoForm() {
-  const { data: chiese = [] } = useChiese()
+  const { data: conti = [] } = useConti()
   const { chiesaUtente } = useAuth()
   const { id } = useParams<{ id?: string }>()
   const isEdit = Boolean(id)
@@ -99,7 +100,7 @@ export default function MovimentoForm() {
         numero_documento: existing.numero_documento || '',
         metodo_pagamento: existing.metodo_pagamento || '',
         note: existing.note || '',
-        cassa: existing.chiesa_id ? String(existing.chiesa_id) : '',
+        conto: existing.conto_id ? String(existing.conto_id) : '',
       })
     }
   }, [existing])
@@ -127,9 +128,9 @@ export default function MovimentoForm() {
         numero_documento: form.numero_documento || undefined,
         metodo_pagamento: form.metodo_pagamento || undefined,
         note: form.note || undefined,
-        // null = cassa della parrocchia (per un utente di una chiesa il server
-        // registra comunque il movimento nella sua chiesa)
-        chiesa_id: form.cassa ? Number(form.cassa) : null,
+        // Il conto determina la cassa (parrocchia o chiesa); senza conto il
+        // server usa il "Contanti" della cassa
+        conto_id: form.conto ? Number(form.conto) : null,
       }
       let saved
       if (isEdit) {
@@ -143,13 +144,22 @@ export default function MovimentoForm() {
       return saved
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['movimenti'] })
-      qc.invalidateQueries({ queryKey: ['contabilita-riepilogo'] })
+      ;['movimenti', 'contabilita-riepilogo', 'situazione', 'conti', 'anni-contabili'].forEach(k => qc.invalidateQueries({ queryKey: [k] }))
       toast.success(isEdit ? 'Movimento aggiornato' : 'Movimento creato')
       navigate('/contabilita')
     },
-    onError: () => toast.error('Errore nel salvataggio'),
+    onError: (e) => toast.error(erroreApi(e, 'Errore nel salvataggio')),
   })
+
+  // Nuovo movimento: parte dal contante della propria cassa (parrocchia o chiesa)
+  useEffect(() => {
+    if (isEdit || form.conto || conti.length === 0) return
+    const attivi = conti.filter(c => c.attivo)
+    const predefinito =
+      attivi.find(c => c.tipo === 'contanti' && (chiesaUtente !== null ? c.chiesa_id === chiesaUtente : c.chiesa_id === null))
+      ?? attivi[0]
+    if (predefinito) setForm(f => ({ ...f, conto: String(predefinito.id) }))
+  }, [conti, isEdit, form.conto, chiesaUtente])
 
   const set = (key: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm(f => ({ ...f, [key]: e.target.value }))
@@ -171,7 +181,8 @@ export default function MovimentoForm() {
     if (file) handleFileSelect(file)
   }
 
-  const isValid = form.data && form.importo && parseFloat(form.importo) > 0 && form.descrizione.trim()
+  const solaLettura = !!existing?.anno_chiuso
+  const isValid = form.data && form.importo && parseFloat(form.importo) > 0 && form.descrizione.trim() && !solaLettura
   const hasExistingAllegato = isEdit && existing?.allegato_nome
 
   if (isEdit && loadingExisting) {
@@ -196,6 +207,11 @@ export default function MovimentoForm() {
         </div>
       </div>
 
+      {solaLettura && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <Lock size={16} /> L'anno {new Date(form.data).getFullYear()} è chiuso: questo movimento si può solo consultare.
+        </div>
+      )}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-5">
 
         {/* Data + Tipo */}
@@ -297,23 +313,17 @@ export default function MovimentoForm() {
           </div>
         </div>
 
-        {/* Cassa: parrocchia o una delle chiese */}
-        {chiese.length > 0 && (
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Cassa</label>
-            <select
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 disabled:bg-gray-50"
-              value={chiesaUtente !== null ? String(chiesaUtente) : form.cassa}
-              onChange={set('cassa')}
-              disabled={chiesaUtente !== null}
-            >
-              {chiesaUtente === null && <option value="">Cassa della parrocchia</option>}
-              {chiese.map(c => (
-                <option key={c.id} value={c.id}>{c.nome}</option>
-              ))}
-            </select>
-          </div>
-        )}
+        {/* Conto: contanti o banca, raggruppati per cassa (parrocchia e chiese) */}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Conto</label>
+          <ContoSelect
+            value={form.conto}
+            onChange={v => setForm(f => ({ ...f, conto: v }))}
+            conti={conti.filter(c => c.attivo || String(c.id) === form.conto)}
+            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300"
+          />
+          <p className="text-[11px] text-gray-400 mt-1">Da dove entra o esce il denaro. I conti si gestiscono nella scheda "Conti".</p>
+        </div>
 
         {/* N° Documento + Metodo Pagamento */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

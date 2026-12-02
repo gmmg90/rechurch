@@ -257,9 +257,19 @@ export const comunioniApi = {
   delete: (id: number) => api.delete(`/comunioni/${id}`),
 }
 
+export interface AnniPresenti {
+  battesimi: number[]
+  comunioni: number[]
+  cresime: number[]
+  matrimoni: number[]
+  eventi: number[]
+}
+
 export const statsApi = {
   get: (params?: { dal?: string; al?: string }) =>
     api.get<Stats>('/stats/', { params }).then(r => r.data),
+  /** Anni in cui ci sono registrazioni, per i selettori d'anno */
+  anni: () => api.get<AnniPresenti>('/stats/anni').then(r => r.data),
 }
 
 export interface ParrocchiaConfig {
@@ -590,6 +600,11 @@ export interface MovimentoContabile {
   /** null = cassa della parrocchia */
   chiesa_id?: number | null
   chiesa_nome?: string
+  /** Conto (contanti o banca) del movimento: determina la cassa */
+  conto_id?: number | null
+  conto_nome?: string
+  /** true se il movimento è in un anno contabile chiuso (non modificabile) */
+  anno_chiuso?: boolean
   numero_documento?: string
   metodo_pagamento?: string
   note?: string
@@ -634,11 +649,11 @@ export const contabilitaApi = {
 
   listMovimenti: (params?: {
     search?: string; tipo?: string; categoria_id?: number; fornitore_id?: number;
-    cassa?: string; dal?: string; al?: string; skip?: number; limit?: number
+    cassa?: string; conto_id?: number; anno?: number; dal?: string; al?: string; skip?: number; limit?: number
   }) =>
     api.get<MovimentoContabile[]>('/contabilita/movimenti/', { params }).then(r => r.data),
   getMovimento: (id: number) => api.get<MovimentoContabile>(`/contabilita/movimenti/${id}`).then(r => r.data),
-  createMovimento: (data: Omit<MovimentoContabile, 'id' | 'created_at' | 'updated_at' | 'categoria_nome' | 'fornitore_nome' | 'chiesa_nome'>) =>
+  createMovimento: (data: Omit<MovimentoContabile, 'id' | 'created_at' | 'updated_at' | 'categoria_nome' | 'fornitore_nome' | 'chiesa_nome' | 'conto_nome' | 'anno_chiuso'>) =>
     api.post<MovimentoContabile>('/contabilita/movimenti/', data).then(r => r.data),
   updateMovimento: (id: number, data: Partial<MovimentoContabile>) =>
     api.put<MovimentoContabile>(`/contabilita/movimenti/${id}`, data).then(r => r.data),
@@ -658,16 +673,129 @@ export const contabilitaApi = {
     api.get(`/contabilita/movimenti/${id}/allegato`, { responseType: 'blob' }).then(r => r.data as Blob),
   deleteAllegato: (id: number) => api.delete(`/contabilita/movimenti/${id}/allegato`),
 
-  riepilogo: (params?: { dal?: string; al?: string; cassa?: string }) =>
+  riepilogo: (params?: { dal?: string; al?: string; cassa?: string; anno?: number }) =>
     api.get<RiepilogoContabile>('/contabilita/riepilogo/', { params }).then(r => r.data),
 
-  exportExcelUrl: (dal?: string, al?: string, cassa?: string) => {
+  exportExcelUrl: (dal?: string, al?: string, cassa?: string, anno?: number) => {
     const p = new URLSearchParams()
+    if (anno) p.set('anno', String(anno))
     if (dal) p.set('dal', dal)
     if (al) p.set('al', al)
     if (cassa) p.set('cassa', cassa)
     return withToken(`/api/contabilita/export/excel${p.toString() ? '?' + p.toString() : ''}`)
   },
+}
+
+export type TipoConto = 'contanti' | 'banca' | 'postale' | 'altro'
+
+export interface ContoFinanziario {
+  id: number
+  nome: string
+  tipo: TipoConto
+  /** null = conto della parrocchia */
+  chiesa_id: number | null
+  iban?: string | null
+  saldo_iniziale: number | string
+  data_saldo_iniziale?: string | null
+  attivo: boolean
+  ordine: number
+  note?: string | null
+  cassa: string
+  saldo_attuale: number | string
+  movimenti: number
+}
+
+export type ContoInput = Partial<Omit<ContoFinanziario, 'id' | 'cassa' | 'saldo_attuale' | 'movimenti'>> & { nome: string }
+
+export interface ContoDestinazione {
+  id: number
+  nome: string
+  tipo: TipoConto
+  chiesa_id: number | null
+  cassa: string
+}
+
+export interface Giroconto {
+  id: number
+  data: string
+  importo: number | string
+  conto_da_id: number
+  conto_a_id: number
+  conto_da_nome?: string
+  conto_a_nome?: string
+  descrizione?: string | null
+  note?: string | null
+  anno_chiuso?: boolean
+}
+
+export type GirocontoInput = Omit<Giroconto, 'id' | 'conto_da_nome' | 'conto_a_nome' | 'anno_chiuso'>
+
+export interface AnnoContabile {
+  anno: number
+  chiuso: boolean
+  chiuso_il?: string | null
+  chiuso_da?: string | null
+}
+
+type Importo = number | string
+
+export interface VociSituazione {
+  riporto: Importo
+  apertura: Importo
+  entrate: Importo
+  uscite: Importo
+  giro_in: Importo
+  giro_out: Importo
+  saldo_finale: Importo
+}
+
+export interface SituazioneConto extends VociSituazione {
+  conto_id: number
+  nome: string
+  tipo: TipoConto
+  attivo: boolean
+}
+
+export interface SituazioneCassa extends VociSituazione {
+  chiesa_id: number | null
+  cassa: string
+  conti: SituazioneConto[]
+}
+
+export interface SituazioneAnno {
+  anno: number
+  chiuso: boolean
+  chiuso_il?: string | null
+  chiuso_da?: string | null
+  casse: SituazioneCassa[]
+  totali: VociSituazione
+}
+
+export const contiApi = {
+  list: (cassa?: string) =>
+    api.get<ContoFinanziario[]>('/contabilita/conti/', { params: cassa ? { cassa } : {} }).then(r => r.data),
+  destinazioni: () => api.get<ContoDestinazione[]>('/contabilita/conti/destinazioni').then(r => r.data),
+  create: (data: ContoInput) => api.post<ContoFinanziario>('/contabilita/conti/', data).then(r => r.data),
+  update: (id: number, data: Partial<ContoInput>) =>
+    api.put<ContoFinanziario>(`/contabilita/conti/${id}`, data).then(r => r.data),
+  delete: (id: number) => api.delete(`/contabilita/conti/${id}`),
+
+  listGiroconti: (params?: { anno?: number; conto_id?: number; cassa?: string }) =>
+    api.get<Giroconto[]>('/contabilita/giroconti/', { params }).then(r => r.data),
+  createGiroconto: (data: GirocontoInput) =>
+    api.post<Giroconto>('/contabilita/giroconti/', data).then(r => r.data),
+  updateGiroconto: (id: number, data: Partial<GirocontoInput>) =>
+    api.put<Giroconto>(`/contabilita/giroconti/${id}`, data).then(r => r.data),
+  deleteGiroconto: (id: number) => api.delete(`/contabilita/giroconti/${id}`),
+
+  anni: () =>
+    api.get<{ corrente: number; anni: AnnoContabile[] }>('/contabilita/anni/').then(r => r.data),
+  situazione: (anno: number, cassa?: string) =>
+    api.get<SituazioneAnno>('/contabilita/situazione/', { params: { anno, ...(cassa ? { cassa } : {}) } }).then(r => r.data),
+  chiudiAnno: (anno: number) => api.post(`/contabilita/anni/${anno}/chiudi`).then(r => r.data),
+  riapriAnno: (anno: number) => api.post(`/contabilita/anni/${anno}/riapri`).then(r => r.data),
+  rendicontoUrl: (anno: number, cassa?: string) =>
+    withToken(`/api/pdf/rendiconto?anno=${anno}${cassa ? `&cassa=${encodeURIComponent(cassa)}` : ''}`),
 }
 
 export interface CategoriaEvento {
@@ -719,11 +847,12 @@ export const scadenziarioApi = {
 }
 
 export const dashboardApi = {
-  summary: () => api.get<{
+  /** Con `anno` i contatori dei sacramenti sono quelli di quell'anno */
+  summary: (anno?: number) => api.get<{
     sacramenti: { battesimi: number; cresime: number; matrimoni: number }
     persone: number
     contabilita_mese: { mese: string; entrate: number; uscite: number; saldo: number }
-  }>('/stats/dashboard/').then(r => r.data),
+  }>('/stats/dashboard/', { params: anno ? { anno } : {} }).then(r => r.data),
 }
 
 export default api

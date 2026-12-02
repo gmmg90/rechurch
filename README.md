@@ -11,8 +11,9 @@ PC della parrocchia) sia come **web app accessibile da fuori**, dallo stesso cod
 - **Modelli Certificati**: personalizzazione del testo dei certificati con segnaposti
   e anteprima live.
 - **Rubrica Anime**: famiglie e persone della parrocchia, con collegamento ai sacramenti.
-- **Contabilità**: entrate/uscite, categorie, fornitori, allegati (foto/documenti),
-  export Excel.
+- **Contabilità**: entrate/uscite per anno contabile, conti (contanti e banche) per ogni cassa,
+  giroconti, riporto automatico e chiusura dell'anno, rendiconto annuale in PDF, categorie,
+  fornitori, allegati (foto/documenti), export Excel.
 - **Scadenziario**: calendario eventi con ricorrenze.
 - **Scanner Documenti**: acquisizione ricevute/documenti da fotocamera (mobile).
 - **Più chiese per parrocchia**: chiesa parrocchiale, sussidiarie e cappelle, ognuna con

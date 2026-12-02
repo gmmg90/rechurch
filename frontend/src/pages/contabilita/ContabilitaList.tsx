@@ -1,14 +1,29 @@
 import { useState, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Search, Plus, Pencil, Trash2, Download, Wallet, TrendingUp, TrendingDown, Scale, Paperclip } from 'lucide-react'
+import { Search, Plus, Pencil, Trash2, Download, Wallet, TrendingUp, TrendingDown, Scale, Paperclip, Lock } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { contabilitaApi, type CategoriaContabile, type Fornitore } from '../../api/client'
 import { CardList, CardItem, IconAction, Fab } from '../../components/Mobile'
 import { ChiesaFilter, useChiese } from '../../components/ChiesaSelect'
 import { useAuth } from '../../contexts/AuthContext'
+import { erroreApi } from '../../utils/date'
+import { ContiTab, GirocontiTab, SelettoreAnno, SituazioneConti, useAnniContabili } from './ContiGiroconti'
 
-type Tab = 'movimenti' | 'categorie' | 'fornitori'
+type Tab = 'movimenti' | 'giroconti' | 'conti' | 'categorie' | 'fornitori'
+const TAB_LABEL: Record<Tab, string> = {
+  movimenti: 'Movimenti', giroconti: 'Giroconti', conti: 'Conti', categorie: 'Categorie', fornitori: 'Fornitori',
+}
+
+// Anno contabile scelto: ricordato per la sessione del browser
+const ANNO_KEY = 'rechurch_anno_contabile'
+function annoIniziale(): number {
+  try {
+    const v = Number(sessionStorage.getItem(ANNO_KEY))
+    if (v > 1900) return v
+  } catch { /* storage non disponibile */ }
+  return new Date().getFullYear()
+}
 
 const formatEur = (amount: number) =>
   new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' }).format(amount)
@@ -39,6 +54,13 @@ export default function ContabilitaList() {
   const [tipoFilter, setTipoFilter] = useState('')
   // Cassa: '' = tutte, 'parrocchia' = cassa della parrocchia, altrimenti id chiesa
   const [cassa, setCassa] = useState('')
+  const [anno, setAnnoState] = useState<number>(annoIniziale)
+  const setAnno = (a: number) => {
+    setAnnoState(a)
+    try { sessionStorage.setItem(ANNO_KEY, String(a)) } catch { /* ignora */ }
+  }
+  const { data: anniData } = useAnniContabili()
+  const annoChiuso = !!anniData?.anni.find(a => a.anno === anno)?.chiuso
   const { data: chiese = [] } = useChiese()
   const { chiesaUtente } = useAuth()
   const conCasse = chiese.length > 0 && chiesaUtente === null
@@ -69,16 +91,17 @@ export default function ContabilitaList() {
   // ─── Queries ───────────────────────────────────────────────────────────────
 
   const { data: riepilogo } = useQuery({
-    queryKey: ['contabilita-riepilogo', dal, al, cassa],
-    queryFn: () => contabilitaApi.riepilogo({ dal: dal || undefined, al: al || undefined, cassa: cassa || undefined }),
+    queryKey: ['contabilita-riepilogo', anno, dal, al, cassa],
+    queryFn: () => contabilitaApi.riepilogo({ anno, dal: dal || undefined, al: al || undefined, cassa: cassa || undefined }),
   })
 
   const { data: movimenti = [], isLoading: loadingMovimenti } = useQuery({
-    queryKey: ['movimenti', debouncedSearch, tipoFilter, dal, al, cassa],
+    queryKey: ['movimenti', anno, debouncedSearch, tipoFilter, dal, al, cassa],
     queryFn: () => contabilitaApi.listMovimenti({
       search: debouncedSearch || undefined,
       tipo: tipoFilter || undefined,
       cassa: cassa || undefined,
+      anno,
       dal: dal || undefined,
       al: al || undefined,
     }),
@@ -102,12 +125,11 @@ export default function ContabilitaList() {
   const delMovimento = useMutation({
     mutationFn: (id: number) => contabilitaApi.deleteMovimento(id),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['movimenti'] })
-      qc.invalidateQueries({ queryKey: ['contabilita-riepilogo'] })
+      ;['movimenti', 'contabilita-riepilogo', 'situazione', 'conti'].forEach(k => qc.invalidateQueries({ queryKey: [k] }))
       toast.success('Movimento eliminato')
       setDeleteConfirm(null)
     },
-    onError: () => toast.error('Errore durante l\'eliminazione'),
+    onError: (e) => toast.error(erroreApi(e, 'Errore durante l\'eliminazione')),
   })
 
   const saveCat = useMutation({
@@ -221,15 +243,26 @@ export default function ContabilitaList() {
 
   return (
     <div className="p-4 sm:p-8">
-      {tab === 'movimenti' && <Fab to="/contabilita/nuovo" label="Movimento" />}
+      {tab === 'movimenti' && !annoChiuso && <Fab to="/contabilita/nuovo" label="Movimento" />}
       {/* Page header */}
-      <div className="hidden md:flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4 sm:mb-6">
+        <div className="hidden md:flex items-center gap-3">
           <Wallet className="text-indigo-600" size={28} />
           <div>
             <h1 className="text-2xl font-bold text-gray-800">Contabilità</h1>
-            <p className="text-gray-500 text-sm mt-0.5">Gestione entrate e uscite parrocchiali</p>
+            <p className="text-gray-500 text-sm mt-0.5">Anno contabile {anno}{annoChiuso ? ' — chiuso' : ''}</p>
           </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+          <SelettoreAnno anno={anno} onChange={setAnno} className="flex-1 md:flex-none" />
+          {conCasse && (
+            <ChiesaFilter
+              value={cassa}
+              onChange={setCassa}
+              tutte="Tutte le casse"
+              extra={[{ value: 'parrocchia', label: 'Cassa parrocchia' }]}
+            />
+          )}
         </div>
       </div>
 
@@ -258,49 +291,18 @@ export default function ContabilitaList() {
             <Scale className={saldoPositivo ? 'text-indigo-600' : 'text-red-600'} size={22} />
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] sm:text-xs text-gray-500 font-medium uppercase tracking-wide">Saldo</p>
+            <p className="text-[11px] sm:text-xs text-gray-500 font-medium uppercase tracking-wide">Avanzo {anno}</p>
             <p className={`text-[15px] sm:text-xl font-bold tabular-nums truncate ${saldoPositivo ? 'text-indigo-600' : 'text-red-600'}`}>{formatEur(saldo)}</p>
           </div>
         </div>
       </div>
 
-      {/* Riepilogo per cassa (chiese + parrocchia) */}
-      {conCasse && !cassa && (riepilogo?.per_cassa?.length ?? 0) > 0 && (
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 mb-6 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-gray-500 border-b border-gray-100">
-                <th className="px-4 py-2.5 font-medium">Cassa</th>
-                <th className="px-4 py-2.5 font-medium text-right">Entrate</th>
-                <th className="px-4 py-2.5 font-medium text-right">Uscite</th>
-                <th className="px-4 py-2.5 font-medium text-right">Saldo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {riepilogo!.per_cassa.map(c => (
-                <tr key={c.chiesa_id ?? 'parrocchia'} className="border-b border-gray-50 hover:bg-gray-50 cursor-pointer"
-                  onClick={() => setCassa(c.chiesa_id ? String(c.chiesa_id) : 'parrocchia')}
-                  title="Mostra solo questa cassa">
-                  <td className="px-4 py-2.5 font-medium text-gray-800">{c.cassa}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-green-600">{formatEur(c.entrate)}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-red-600">{formatEur(c.uscite)}</td>
-                  <td className={`px-4 py-2.5 text-right tabular-nums font-semibold ${c.saldo >= 0 ? 'text-indigo-600' : 'text-red-600'}`}>{formatEur(c.saldo)}</td>
-                </tr>
-              ))}
-              <tr className="bg-gray-50">
-                <td className="px-4 py-2.5 font-semibold text-gray-700">Totale parrocchia</td>
-                <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-green-700">{formatEur(riepilogo!.totale_entrate)}</td>
-                <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-red-700">{formatEur(riepilogo!.totale_uscite)}</td>
-                <td className="px-4 py-2.5 text-right tabular-nums font-bold text-indigo-700">{formatEur(riepilogo!.saldo)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      )}
+      {/* Situazione dei conti con riporto dall'anno precedente */}
+      <SituazioneConti anno={anno} cassa={cassa} />
 
       {/* Tab switcher */}
-      <div className="flex gap-1 mb-4 bg-gray-100 rounded-lg p-1 w-full md:w-fit">
-        {(['movimenti', 'categorie', 'fornitori'] as Tab[]).map(t => (
+      <div className="flex gap-1 mb-4 bg-gray-100 rounded-lg p-1 w-full md:w-fit overflow-x-auto">
+        {(['movimenti', 'giroconti', 'conti', 'categorie', 'fornitori'] as Tab[]).map(t => (
           <button
             key={t}
             onClick={() => { setTab(t); setDeleteConfirm(null) }}
@@ -308,7 +310,7 @@ export default function ContabilitaList() {
               tab === t ? 'bg-white text-gray-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'
             }`}
           >
-            {t.charAt(0).toUpperCase() + t.slice(1)}
+            {TAB_LABEL[t]}
           </button>
         ))}
       </div>
@@ -336,20 +338,14 @@ export default function ContabilitaList() {
               <option value="entrata">Entrate</option>
               <option value="uscita">Uscite</option>
             </select>
-            {conCasse && (
-              <ChiesaFilter
-                value={cassa}
-                onChange={setCassa}
-                tutte="Tutte le casse"
-                extra={[{ value: 'parrocchia', label: 'Cassa parrocchia' }]}
-              />
-            )}
             <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-2 flex-1 md:flex-none min-w-0">
               <label className="text-xs text-gray-500">Dal</label>
               <input
                 type="date"
                 className="w-full md:w-auto min-w-0 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
                 value={dal}
+                min={`${anno}-01-01`}
+                max={`${anno}-12-31`}
                 onChange={e => setDal(e.target.value)}
               />
             </div>
@@ -359,20 +355,24 @@ export default function ContabilitaList() {
                 type="date"
                 className="w-full md:w-auto min-w-0 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
                 value={al}
+                min={`${anno}-01-01`}
+                max={`${anno}-12-31`}
                 onChange={e => setAl(e.target.value)}
               />
             </div>
             <div className="flex gap-2 w-full md:w-auto md:ml-auto">
               <a
-                href={contabilitaApi.exportExcelUrl(dal || undefined, al || undefined, cassa || undefined)}
+                href={contabilitaApi.exportExcelUrl(dal || undefined, al || undefined, cassa || undefined, anno)}
                 className="flex flex-1 md:flex-none justify-center items-center gap-2 border border-gray-200 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors"
                 download
               >
-                <Download size={16} /> Esporta Excel
+                <Download size={16} /> Excel {anno}
               </a>
               <button
                 onClick={() => navigate('/contabilita/nuovo')}
-                className="hidden md:flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors"
+                disabled={annoChiuso}
+                title={annoChiuso ? `Il ${anno} è chiuso` : undefined}
+                className="hidden md:flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors disabled:opacity-50"
               >
                 <Plus size={16} /> Nuovo Movimento
               </button>
@@ -382,7 +382,7 @@ export default function ContabilitaList() {
           {loadingMovimenti ? (
             <div className="p-4 sm:p-8 text-center text-gray-400">Caricamento...</div>
           ) : movimenti.length === 0 ? (
-            <div className="p-4 sm:p-8 text-center text-gray-400">Nessun movimento trovato</div>
+            <div className="p-4 sm:p-8 text-center text-gray-400">Nessun movimento nel {anno}</div>
           ) : (<>
             <CardList>
               {movimenti.map(m => (
@@ -392,7 +392,7 @@ export default function ContabilitaList() {
                   leading={<span className={`w-1.5 self-stretch rounded-full ${m.tipo === 'entrata' ? 'bg-green-400' : 'bg-red-400'}`} />}
                   title={m.descrizione}
                   aside={<span className={`font-semibold ${m.tipo === 'entrata' ? 'text-green-600' : 'text-red-600'}`}>{m.tipo === 'uscita' ? '−' : '+'}{formatEur(m.importo)}</span>}
-                  subtitle={[formatDate(m.data), m.categoria_nome, conCasse ? m.chiesa_nome : null].filter(Boolean).join(' · ')}
+                  subtitle={[formatDate(m.data), m.categoria_nome, conCasse ? m.chiesa_nome : null, m.conto_nome, m.anno_chiuso ? '🔒' : null].filter(Boolean).join(' · ')}
                   meta={m.fornitore_nome ?? undefined}
                   actions={m.allegato_nome ? (
                     <IconAction onClick={() => scaricaAllegato(m.id, m.allegato_nome)} label="Allegato" tone="indigo"><Paperclip size={18} /></IconAction>
@@ -409,7 +409,7 @@ export default function ContabilitaList() {
                     <th className="px-4 py-3 font-medium">Descrizione</th>
                     <th className="px-4 py-3 font-medium">Categoria</th>
                     <th className="px-4 py-3 font-medium">Fornitore</th>
-                    {conCasse && <th className="px-4 py-3 font-medium">Cassa</th>}
+                    <th className="px-4 py-3 font-medium">{conCasse ? 'Cassa / conto' : 'Conto'}</th>
                     <th className="px-4 py-3 font-medium text-right">Importo</th>
                     <th className="px-4 py-3 font-medium w-24"></th>
                   </tr>
@@ -430,7 +430,10 @@ export default function ContabilitaList() {
                       <td className="px-4 py-3 font-medium text-gray-800">{m.descrizione}</td>
                       <td className="px-4 py-3 text-gray-600">{m.categoria_nome ?? '—'}</td>
                       <td className="px-4 py-3 text-gray-600">{m.fornitore_nome ?? '—'}</td>
-                      {conCasse && <td className="px-4 py-3 text-gray-600">{m.chiesa_nome ?? '—'}</td>}
+                      <td className="px-4 py-3 text-gray-600">
+                        {conCasse && <span className="block text-gray-700">{m.chiesa_nome ?? '—'}</span>}
+                        <span className={conCasse ? 'text-xs text-gray-400' : ''}>{m.conto_nome ?? '—'}</span>
+                      </td>
                       <td className={`px-4 py-3 text-right font-semibold tabular-nums ${
                         m.tipo === 'entrata' ? 'text-green-600' : 'text-red-600'
                       }`}>
@@ -447,6 +450,9 @@ export default function ContabilitaList() {
                               <Paperclip size={15} />
                             </button>
                           )}
+                          {m.anno_chiuso ? (
+                            <span className="p-1.5 text-amber-600" title={`Anno ${new Date(m.data).getFullYear()} chiuso`}><Lock size={15} /></span>
+                          ) : (<>
                           <button
                             onClick={() => navigate(`/contabilita/${m.id}/modifica`)}
                             className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
@@ -465,6 +471,7 @@ export default function ContabilitaList() {
                           >
                             <Trash2 size={15} />
                           </button>
+                          </>)}
                         </div>
                       </td>
                     </tr>
@@ -475,6 +482,9 @@ export default function ContabilitaList() {
           </>)}
         </div>
       )}
+
+      {tab === 'giroconti' && <GirocontiTab anno={anno} cassa={cassa} annoChiuso={annoChiuso} />}
+      {tab === 'conti' && <ContiTab />}
 
       {/* ── Categorie tab ── */}
       {tab === 'categorie' && (

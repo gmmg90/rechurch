@@ -13,14 +13,18 @@ import toast from 'react-hot-toast'
 import { CalendarDays, Plus, X, Pencil, Trash2, MapPin, RotateCcw, Tag, Settings2 } from 'lucide-react'
 import { scadenziarioApi, type Evento } from '../../api/client'
 import { ChiesaFilter } from '../../components/ChiesaSelect'
+import { AnnoSelect, useAnniPresenti } from '../../components/SelettoreAnni'
 import EventoModal from './EventoModal'
 import GestisciCategorie from './GestisciCategorie'
 
 export default function ScadenziarioPage() {
   const qc = useQueryClient()
   const calRef = useRef<FullCalendar>(null)
+  const { data: anniPresenti } = useAnniPresenti()
   const [telefono] = useState(() => window.matchMedia('(max-width: 767px)').matches)
   const [range, setRange] = useState<{ dal: string; al: string }>({ dal: '', al: '' })
+  // Anno mostrato dal calendario (per il selettore "salta all'anno")
+  const [annoVisto, setAnnoVisto] = useState<number>(new Date().getFullYear())
   const [selectedEvento, setSelectedEvento] = useState<Evento | null>(null)
   const [showDetail, setShowDetail] = useState(false)
   const [showModal, setShowModal] = useState(false)
@@ -57,6 +61,7 @@ export default function ScadenziarioPage() {
   })
 
   const handleDatesSet = useCallback((arg: DatesSetArg) => {
+    setAnnoVisto(arg.view.currentStart.getFullYear())
     setRange({
       dal: arg.startStr.slice(0, 10),
       al: arg.endStr.slice(0, 10),
@@ -117,6 +122,17 @@ export default function ScadenziarioPage() {
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap justify-end w-full md:w-auto">
+          <AnnoSelect
+            anni={anniPresenti?.eventi}
+            value={String(annoVisto)}
+            tutti={null}
+            onChange={v => {
+              const api = calRef.current?.getApi()
+              if (!api) return
+              const attuale = api.getDate()
+              api.gotoDate(new Date(Number(v), attuale.getMonth(), 1))
+            }}
+          />
           <ChiesaFilter value={chiesa} onChange={setChiesa} />
           <button
             onClick={() => setShowCategorie(true)}
