@@ -230,15 +230,30 @@ EOF
             base="$(get_var "$HOME_DIR/.env" DOMINIO_BASE)"
             echo
             echo "# Pagina di accesso alle parrocchie (deploy/sito)"
-            echo "$base {"
-            echo "	import comune"
-            echo "	header /c/* Cache-Control \"no-store\""
-            echo "	root * /srv/sito"
-            echo "	file_server"
-            echo "}"
-            echo "www.$base {"
-            echo "	redir https://$base{uri} permanent"
-            echo "}"
+            if [[ "$(get_var "$HOME_DIR/.env" SITO_ACCESSO)" == "accedi" ]]; then
+                # Il dominio principale ospita un altro sito: la pagina sta su /accedi/
+                # (al proxy o al tunnel va inoltrato solo quel percorso)
+                echo "$base {"
+                echo "	import comune"
+                echo "	redir /accedi /accedi/"
+                echo "	handle_path /accedi/* {"
+                echo "		header /c/* Cache-Control \"no-store\""
+                echo "		root * /srv/sito"
+                echo "		file_server"
+                echo "	}"
+                echo "	respond 404"
+                echo "}"
+            else
+                echo "$base {"
+                echo "	import comune"
+                echo "	header /c/* Cache-Control \"no-store\""
+                echo "	root * /srv/sito"
+                echo "	file_server"
+                echo "}"
+                echo "www.$base {"
+                echo "	redir https://$base{uri} permanent"
+                echo "}"
+            fi
         fi
         pannello="$(get_var "$HOME_DIR/.env" PANNELLO_DOMAIN)"
         if [[ -n "$pannello" ]]; then
@@ -276,12 +291,14 @@ genera_sito() {
     cp "$REPO_DIR/frontend/public/favicon.png" "$REPO_DIR/frontend/public/apple-touch-icon.png" "$dir/" 2>/dev/null || true
     # Personalizzazione: i file in $HOME_DIR/sito-personale (es. una foto sfondo.jpg) hanno la precedenza
     if [[ -d "$HOME_DIR/sito-personale" ]]; then cp -r "$HOME_DIR/sito-personale/." "$dir/"; fi
-    python3 - "$dir/config.js" "$base" "$email" <<'PY'
+    python3 - "$dir/config.js" "$base" "$email" "$(get_var "$HOME_DIR/.env" SITO_ACCESSO)" <<'PY'
 import json, sys
-percorso, dominio, email = sys.argv[1:4]
+percorso, dominio, email, modo = sys.argv[1:5]
 cfg = {"dominio": dominio}
 if email:
     cfg["email"] = email
+if modo == "accedi":
+    cfg["home"] = "/"
 open(percorso, "w", encoding="utf-8").write("window.RECHURCH_SITO = " + json.dumps(cfg, ensure_ascii=False) + ";\n")
 PY
     rm -f "$dir"/c/*.json
@@ -800,7 +817,9 @@ cmd_sito() {
     need_root; need_init
     sito_attivo || die "Imposta DOMINIO_BASE in $HOME_DIR/.env (e SITO_ACCESSO diverso da \"no\")."
     generate; dc up -d caddy >/dev/null; caddy_reload
-    ok "Pagina di accesso aggiornata: https://$(get_var "$HOME_DIR/.env" DOMINIO_BASE)"
+    local percorso=""
+    [[ "$(get_var "$HOME_DIR/.env" SITO_ACCESSO)" == "accedi" ]] && percorso="/accedi/"
+    ok "Pagina di accesso aggiornata: https://$(get_var "$HOME_DIR/.env" DOMINIO_BASE)$percorso"
 }
 
 cmd_logs()    { need_init; local s="${1:-}"; [[ -z "$s" ]] && { dc logs --tail=100 -f; return; }; [[ "$s" == caddy ]] && { dc logs --tail=200 -f caddy; return; }; exists_slug "$s"; dc logs --tail=200 -f "p-$s"; }
