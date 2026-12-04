@@ -601,37 +601,13 @@ section.parola{padding:40px 0 0}
   });
 })();
 </script>
+<script src="versetti.js"></script>
 <script>
-/* Versetti biblici: uno a caso a ogni apertura, poi cambiano ogni 12 secondi */
+/* Versetti biblici (versetti.js): uno a caso a ogni apertura, poi cambiano ogni 12 secondi */
 (function(){
-  var V=[
-    ["Venite a me, voi tutti che siete stanchi e oppressi, e io vi darò ristoro.","Matteo 11,28"],
-    ["Ecco, io sono con voi tutti i giorni, fino alla fine del mondo.","Matteo 28,20"],
-    ["Dove sono due o tre riuniti nel mio nome, lì sono io in mezzo a loro.","Matteo 18,20"],
-    ["Beati gli operatori di pace, perché saranno chiamati figli di Dio.","Matteo 5,9"],
-    ["Beati i puri di cuore, perché vedranno Dio.","Matteo 5,8"],
-    ["Cercate invece, anzitutto, il regno di Dio e la sua giustizia, e tutte queste cose vi saranno date in aggiunta.","Matteo 6,33"],
-    ["Tutto quello che avete fatto a uno solo di questi miei fratelli più piccoli, l'avete fatto a me.","Matteo 25,40"],
-    ["Siate misericordiosi, come il Padre vostro è misericordioso.","Luca 6,36"],
-    ["Nulla è impossibile a Dio.","Luca 1,37"],
-    ["Ecco la serva del Signore: avvenga per me secondo la tua parola.","Luca 1,38"],
-    ["Dio infatti ha tanto amato il mondo da dare il Figlio unigenito, perché chiunque crede in lui non vada perduto, ma abbia la vita eterna.","Giovanni 3,16"],
-    ["Io sono la luce del mondo; chi segue me non camminerà nelle tenebre, ma avrà la luce della vita.","Giovanni 8,12"],
-    ["Io sono la risurrezione e la vita; chi crede in me, anche se muore, vivrà.","Giovanni 11,25"],
-    ["Io sono la via, la verità e la vita.","Giovanni 14,6"],
-    ["Questo è il mio comandamento: che vi amiate gli uni gli altri come io ho amato voi.","Giovanni 15,12"],
-    ["Se Dio è per noi, chi sarà contro di noi?","Romani 8,31"],
-    ["La carità è magnanima, benevola è la carità; non è invidiosa, non si vanta, non si gonfia d'orgoglio.","1 Corinzi 13,4"],
-    ["Ora dunque rimangono queste tre cose: la fede, la speranza e la carità. Ma la più grande di tutte è la carità!","1 Corinzi 13,13"],
-    ["Portate i pesi gli uni degli altri.","Galati 6,2"],
-    ["Tutto posso in colui che mi dà la forza.","Filippesi 4,13"],
-    ["Siate sempre lieti, pregate ininterrottamente, in ogni cosa rendete grazie.","1 Tessalonicesi 5,16-18"],
-    ["Dio è amore.","1 Giovanni 4,8"],
-    ["Il Signore è il mio pastore: non manco di nulla.","Salmo 23,1"],
-    ["Il Signore è mia luce e mia salvezza: di chi avrò timore?","Salmo 27,1"],
-    ["Il mio aiuto viene dal Signore: egli ha fatto cielo e terra.","Salmo 121,2"],
-    ["Questo è il giorno che ha fatto il Signore: rallegriamoci in esso ed esultiamo!","Salmo 118,24"],
-    ["Non temere, perché io sono con te.","Isaia 41,10"]
+  // Elenco completo in versetti.js; questo resta se il file non si carica
+  var V=(window.RECHURCH_VERSETTI&&window.RECHURCH_VERSETTI.length)?window.RECHURCH_VERSETTI:[
+    ["Venite a me, voi tutti che siete stanchi e oppressi, e io vi darò ristoro.","Matteo 11,28"]
   ];
   var box=document.getElementById('parola'); if(!box) return;
   var testo=document.getElementById('parola-testo'), rif=document.getElementById('parola-rif');
