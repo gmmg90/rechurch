@@ -131,6 +131,24 @@ in automatico. Se la chiesa ha un nome diverso, imposta `CHIESA_PRINCIPALE`
 nel file della parrocchia prima del primo avvio, oppure rinominala dalle
 Impostazioni.
 
+### Pagina di accesso sul dominio principale
+
+Su `tuodominio.it` (il `DOMINIO_BASE`; `www.` rimanda lì) c'è la pagina
+**"Entra nella tua parrocchia"**: si scrive il codice della parrocchia (la prima
+parte del suo indirizzo, es. `sanrocco`), la pagina mostra nome e città per
+conferma e porta al gestionale. Le parrocchie usate di recente restano come
+scorciatoie sul dispositivo.
+
+- Non c'è un elenco pubblico: chi non conosce il codice non vede chi è iscritto.
+- Si aggiorna da sola quando aggiungi, rinomini o disattivi una parrocchia, e ogni
+  notte (nome e città sono quelli delle Impostazioni di ogni parrocchia).
+- DNS: servono i record **A** per `tuodominio.it` e `www.tuodominio.it` (il jolly
+  `*.tuodominio.it` non copre il dominio principale).
+- Nel `.env`: `CONTATTO_EMAIL` mostra "Richiedi informazioni" e "Problemi di
+  accesso? Scrivici"; `SITO_ACCESSO=no` spegne la pagina.
+- Foto al posto dell'illustrazione: metti `sfondo.jpg` in
+  `/srv/rechurch/sito-personale/` e lancia `sudo $R sito`.
+
 ## 5. Pannello web del gestore
 
 Una pagina riservata a te per gestire il server senza terminale: elenco delle
@@ -182,6 +200,7 @@ sudo $R logs sanrocco                 # log di una parrocchia (Ctrl+C per uscire
 sudo $R update                        # aggiorna il codice: backup, build, riavvio di tutte
 sudo $R reset-password sanrocco parroco@example.it
 sudo $R domini sanrocco sanrocco.tuodominio.it,parrocchiasanrocco.it
+sudo $R sito                          # rigenera la pagina di accesso su tuodominio.it
 sudo $R remove sanrocco               # disattiva; i dati restano in /srv/rechurch/data/sanrocco
 ```
 

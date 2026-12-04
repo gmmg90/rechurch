@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Accedi · ReChurch</title>
+  <meta name="description" content="Accedi al gestionale della tua parrocchia.">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <style>
+    :root {
+      --ink: #14121f;
+      --muted: #5f5d70;
+      --soft: #8b8a99;
+      --line: #e6e5ee;
+      --bg: #f6f6f9;
+      --card: #ffffff;
+      --accent: #4f46e5;
+      --accent-soft: #eef0ff;
+      --ok: #15803d;
+      --err: #b42318;
+      --title: "Avenir Next", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --text: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body { overflow-x: hidden; font: 15px/1.5 var(--text); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
+    a { color: inherit; }
+
+    /* Barra in alto */
+    header {
+      position: sticky; top: 0; z-index: 5; height: 64px;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 max(16px, calc((100vw - 1120px) / 2));
+      background: rgba(255, 255, 255, .92); backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+    }
+    .logo { font: 800 21px/1 var(--title); letter-spacing: -.02em; text-decoration: none; }
+    .logo span { color: var(--accent); }
+    nav { display: flex; align-items: center; gap: 8px; }
+    .btn {
+      display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 999px;
+      font: 600 13px/1 var(--text); text-decoration: none; white-space: nowrap;
+    }
+    .btn-outline { border: 1.5px solid var(--ink); }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-accent:hover { background: #4338ca; }
+
+    /* Due colonne: immagine e accesso */
+    main { display: grid; grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); min-height: calc(100vh - 64px); }
+    .visual {
+      margin: 0; position: relative; overflow: hidden; background-color: #241f3d;
+      /* Una foto sfondo.jpg, se presente, copre l'illustrazione */
+      background-image: url("sfondo.jpg"), url("sfondo.svg");
+      background-size: cover; background-position: center; background-repeat: no-repeat;
+    }
+    .visual::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(180deg, rgba(20, 16, 40, 0) 45%, rgba(20, 16, 40, .78) 100%);
+    }
+    .visual figcaption { position: absolute; z-index: 1; left: 32px; right: 32px; bottom: 36px; color: #fff; }
+    .eyebrow {
+      display: flex; align-items: center; gap: 8px; margin: 0 0 10px;
+      font: 600 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent);
+    }
+    .eyebrow::before { content: ""; width: 18px; height: 2px; background: currentColor; }
+    .visual .eyebrow { color: #c7c9ff; }
+    .visual h2 { margin: 0; max-width: 15em; font: 800 clamp(24px, 2.6vw, 36px)/1.15 var(--title); letter-spacing: -.02em; }
+
+    .accesso { display: flex; align-items: center; justify-content: center; padding: 48px 24px; }
+    .box { width: 100%; max-width: 380px; }
+    h1 { margin: 0 0 12px; font: 800 clamp(32px, 3.4vw, 44px)/1.02 var(--title); letter-spacing: -.03em; }
+    .intro { margin: 0 0 28px; color: var(--muted); font-size: 14px; }
+    code { font: 13px var(--mono); background: #ecebf3; padding: 1px 5px; border-radius: 4px; }
+
+    label { display: block; margin: 0 0 6px; font-weight: 600; font-size: 13px; }
+    .campo {
+      display: flex; border: 1px solid var(--line); border-radius: 10px; background: var(--card); overflow: hidden;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .campo:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79, 70, 229, .15); }
+    .campo.errore { border-color: var(--err); }
+    .campo input {
+      flex: 1; min-width: 0; border: 0; outline: 0; padding: 12px 14px; font: 15px var(--text); background: transparent;
+    }
+    .suffisso {
+      display: flex; align-items: center; padding: 0 12px; background: #f1f1f6; border-left: 1px solid var(--line);
+      font: 13px var(--mono); color: var(--muted); white-space: nowrap; max-width: 55%; overflow: hidden; text-overflow: ellipsis;
+    }
+    .stato { min-height: 22px; margin: 8px 0 0; font-size: 13px; }
+    .stato.ok { color: var(--ok); }
+    .stato.err { color: var(--err); }
+
+    .recenti { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+    .recenti button {
+      border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 11px;
+      font: 12px var(--mono); color: var(--ink); cursor: pointer;
+    }
+    .recenti button:hover { border-color: var(--accent); color: var(--accent); }
+
+    .scelte { display: grid; gap: 10px; margin: 28px 0 0; }
+    .scelta {
+      display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--line);
+      border-radius: 12px; background: var(--card); text-decoration: none; transition: border-color .15s, transform .15s, opacity .15s;
+    }
+    .scelta:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .scelta[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+    .icona {
+      flex: none; width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center;
+      background: var(--accent-soft); color: var(--accent);
+    }
+    .scelta strong { display: block; font-size: 14px; }
+    .scelta small { display: block; color: var(--soft); font-size: 12px; }
+    .scelta .freccia { margin-left: auto; color: var(--soft); }
+
+    .piede { margin: 28px 0 0; color: var(--muted); font-size: 12.5px; }
+    .piede a { color: var(--accent); }
+
+    @media (max-width: 860px) {
+      main { grid-template-columns: minmax(0, 1fr); }
+      .visual { min-height: 190px; }
+      .visual figcaption { left: 20px; right: 20px; bottom: 18px; }
+      .visual h2 { font-size: 21px; }
+      .accesso { align-items: flex-start; padding: 32px 16px 48px; }
+      nav .btn-outline { display: none; }
+      .btn { padding: 0 12px; font-size: 12.5px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="logo" href="./"><span>Re</span>Church</a>
+    <nav>
+      <a class="btn btn-outline" href="./" aria-current="page">Accedi</a>
+      <a class="btn btn-accent" id="contatto" href="#" hidden>Richiedi informazioni</a>
+    </nav>
+  </header>
+
+  <main>
+    <figure class="visual" role="img" aria-label="Interno di una chiesa">
+      <figcaption>
+        <p class="eyebrow">Area parrocchie</p>
+        <h2>Ogni parrocchia ha il suo indirizzo, i suoi registri, la sua comunità.</h2>
+      </figcaption>
+    </figure>
+
+    <section class="accesso">
+      <div class="box">
+        <p class="eyebrow">Accedi</p>
+        <h1>Entra nella tua parrocchia</h1>
+        <p class="intro">Scrivi il codice della tua parrocchia: è la prima parte dell'indirizzo che hai ricevuto,
+          ad esempio <code id="esempio">sanrocco</code>.</p>
+
+        <form id="modulo" autocomplete="off" novalidate>
+          <label for="codice">Codice parrocchia</label>
+          <div class="campo" id="campo">
+            <input id="codice" name="codice" inputmode="url" autocapitalize="none" spellcheck="false"
+              placeholder="nomeparrocchia" aria-describedby="stato">
+            <span class="suffisso" id="suffisso"></span>
+          </div>
+          <p class="stato" id="stato" role="status" aria-live="polite"></p>
+          <ul class="recenti" id="recenti" aria-label="Parrocchie usate di recente"></ul>
+        </form>
+
+        <div class="scelte">
+          <a class="scelta" id="vai-gestionale" href="#" aria-disabled="true">
+            <span class="icona" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            </span>
+            <span><strong>Gestionale parrocchia</strong><small>Dal computer: sacramenti, registri, contabilità</small></span>
+            <span class="freccia" aria-hidden="true">›</span>
+          </a>
+          <a class="scelta" id="vai-telefono" href="#" aria-disabled="true">
+            <span class="icona" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
+            </span>
+            <span><strong>Dal telefono</strong><small>Agenda, rubrica, offerte: aggiungila alla schermata Home</small></span>
+            <span class="freccia" aria-hidden="true">›</span>
+          </a>
+        </div>
+
+        <p class="piede" id="piede">Problemi di accesso? Chiedi all'amministratore della tua parrocchia.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script>
+  (function () {
+    var cfg = window.RECHURCH_SITO || {};
+    var dominio = cfg.dominio || location.hostname.replace(/^www\./, '');
+    var CHIAVE = 'rechurch_parrocchie_recenti';
+    var el = function (id) { return document.getElementById(id); };
+    var input = el('codice'), stato = el('stato'), campo = el('campo');
+    var gest = el('vai-gestionale'), tel = el('vai-telefono');
+    var attuale = null, timer = null, richiesta = 0;
+
+    el('suffisso').textContent = '.' + dominio;
+    if (cfg.esempio) el('esempio').textContent = cfg.esempio;
+    if (cfg.email) {
+      var c = el('contatto');
+      c.href = 'mailto:' + cfg.email + '?subject=' + encodeURIComponent('Informazioni su ReChurch');
+      c.hidden = false;
+      el('piede').innerHTML = '';
+      el('piede').append(
+        'Non hai ancora ReChurch? ', link('Richiedi informazioni', c.href),
+        ' · Problemi di accesso? ', link('Scrivici', 'mailto:' + cfg.email + '?subject=' + encodeURIComponent('Problema di accesso')));
+    }
+    function link(testo, href) { var a = document.createElement('a'); a.href = href; a.textContent = testo; return a; }
+
+    function leggiRecenti() {
+      try { return JSON.parse(localStorage.getItem(CHIAVE)) || []; } catch (e) { return []; }
+    }
+    function salvaRecente(codice) {
+      try {
+        var r = leggiRecenti().filter(function (c) { return c !== codice; });
+        r.unshift(codice);
+        localStorage.setItem(CHIAVE, JSON.stringify(r.slice(0, 4)));
+      } catch (e) { /* memoria del browser non disponibile */ }
+    }
+    function mostraRecenti() {
+      var ul = el('recenti'); ul.innerHTML = '';
+      leggiRecenti().forEach(function (c) {
+        var li = document.createElement('li'), b = document.createElement('button');
+        b.type = 'button'; b.textContent = c;
+        b.onclick = function () { input.value = c; verifica(true); };
+        li.appendChild(b); ul.appendChild(li);
+      });
+    }
+
+    // Accetta anche l'indirizzo intero incollato (https://sanrocco.dominio.it/login)
+    function normalizza(v) {
+      v = (v || '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
+      var suff = '.' + dominio;
+      if (v.slice(-suff.length) === suff) v = v.slice(0, -suff.length);
+      return v.replace(/\s+/g, '');
+    }
+
+    function imposta(p) {
+      attuale = p;
+      [gest, tel].forEach(function (a) {
+        a.setAttribute('aria-disabled', p ? 'false' : 'true');
+        a.href = p ? p.url + (a === tel ? '/?telefono=1' : '/') : '#';
+      });
+    }
+
+    function verifica(subito) {
+      clearTimeout(timer);
+      var codice = normalizza(input.value);
+      campo.classList.remove('errore'); stato.className = 'stato'; stato.textContent = '';
+      imposta(null);
+      if (!codice) return;
+      if (!/^[a-z0-9][a-z0-9-]{1,30}$/.test(codice)) {
+        if (subito) { stato.className = 'stato err'; stato.textContent = 'Il codice contiene solo lettere minuscole, numeri e trattini.'; campo.classList.add('errore'); }
+        return;
+      }
+      timer = setTimeout(function () {
+        var n = ++richiesta;
+        fetch('c/' + codice + '.json', { cache: 'no-store' })
+          .then(function (r) { if (!r.ok) throw new Error('assente'); return r.json(); })
+          .then(function (p) {
+            if (n !== richiesta) return;
+            if (input.value !== codice && document.activeElement !== input) input.value = codice;
+            if (/[/.:]/.test(input.value)) input.value = codice;
+            stato.className = 'stato ok';
+            stato.textContent = '✓ ' + p.nome + (p.citta ? ' · ' + p.citta : '');
+            imposta(p);
+            salvaRecente(codice);
+          })
+          .catch(function () {
+            if (n !== richiesta) return;
+            stato.className = 'stato err';
+            stato.textContent = 'Nessuna parrocchia con questo codice. Controlla l\'indirizzo che hai ricevuto.';
+            campo.classList.add('errore');
+          });
+      }, subito ? 0 : 350);
+    }
+
+    input.addEventListener('input', function () { verifica(false); });
+    el('modulo').addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (attuale) location.href = attuale.url + '/'; else verifica(true);
+    });
+    mostraRecenti();
+    var r = leggiRecenti();
+    if (r.length) { input.value = r[0]; verifica(true); }
+    input.focus();
+  })();
+  </script>
+</body>
+</html>
