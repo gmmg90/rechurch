@@ -30,6 +30,7 @@ from app import models, schemas
 from app.auth import get_current_user
 from app.routers.chiese import applica_chiesa
 from app.permessi import chiesa_utente, forza_chiesa, verifica_record
+from app.routers.conti import anni_chiusi, assegna_conto, verifica_anni_aperti
 
 router = APIRouter(prefix="/contabilita", tags=["contabilita"])
 
@@ -57,8 +58,23 @@ def _nomi_chiese(db: Session) -> dict:
     return {c.id: c.nome for c in db.query(models.Chiesa).all()}
 
 
-def _hydrate(db: Session, m, chiese: Optional[dict] = None) -> schemas.MovimentoContabileResponse:
+def _periodo(q, col, anno: Optional[int], dal: Optional[date], al: Optional[date]):
+    """Filtro per anno contabile (solare) e/o intervallo di date."""
+    if anno:
+        q = q.filter(col >= date(anno, 1, 1), col < date(anno + 1, 1, 1))
+    if dal:
+        q = q.filter(col >= dal)
+    if al:
+        q = q.filter(col <= al)
+    return q
+
+
+def _hydrate(db: Session, m, chiese: Optional[dict] = None, chiusi: Optional[set] = None) -> schemas.MovimentoContabileResponse:
     d = schemas.MovimentoContabileResponse.model_validate(m)
+    if m.conto_id:
+        conto = db.get(models.ContoFinanziario, m.conto_id)
+        d.conto_nome = conto.nome if conto else None
+    d.anno_chiuso = bool(m.data and m.data.year in (chiusi if chiusi is not None else anni_chiusi(db)))
     if m.categoria_id:
         cat = db.query(models.CategoriaContabile).filter(models.CategoriaContabile.id == m.categoria_id).first()
         d.categoria_nome = cat.nome if cat else None
@@ -198,10 +214,12 @@ def list_movimenti(
     fornitore_id: Optional[int] = None,
     chiesa_id: Optional[int] = None,
     cassa: Optional[str] = None,
+    conto_id: Optional[int] = None,
+    anno: Optional[int] = None,
     dal: Optional[date] = None,
     al: Optional[date] = None,
     skip: int = 0,
-    limit: int = 100,
+    limit: int = 1000,
     db: Session = Depends(get_db),
     utente: models.Utente = Depends(get_current_user),
 ):
@@ -218,14 +236,13 @@ def list_movimenti(
         q = q.filter(models.MovimentoContabile.categoria_id == categoria_id)
     if fornitore_id:
         q = q.filter(models.MovimentoContabile.fornitore_id == fornitore_id)
-    if dal:
-        q = q.filter(models.MovimentoContabile.data >= dal)
-    if al:
-        q = q.filter(models.MovimentoContabile.data <= al)
+    if conto_id:
+        q = q.filter(models.MovimentoContabile.conto_id == conto_id)
+    q = _periodo(q, models.MovimentoContabile.data, anno, dal, al)
 
-    movimenti = q.order_by(models.MovimentoContabile.data.desc()).offset(skip).limit(limit).all()
-    chiese = _nomi_chiese(db)
-    return [_hydrate(db, m, chiese) for m in movimenti]
+    movimenti = q.order_by(models.MovimentoContabile.data.desc(), models.MovimentoContabile.id.desc()).offset(skip).limit(limit).all()
+    chiese, chiusi = _nomi_chiese(db), anni_chiusi(db)
+    return [_hydrate(db, m, chiese, chiusi) for m in movimenti]
 
 
 @router.post("/movimenti/", response_model=schemas.MovimentoContabileResponse, status_code=201)
@@ -237,6 +254,8 @@ def create_movimento(
     obj = models.MovimentoContabile(**data.model_dump())
     forza_chiesa(obj, utente)
     applica_chiesa(db, obj)
+    assegna_conto(db, obj, utente)
+    verifica_anni_aperti(db, obj.data)
     db.add(obj)
     db.commit()
     db.refresh(obj)
@@ -267,10 +286,13 @@ def update_movimento(
     if not obj:
         raise HTTPException(404, "Movimento non trovato")
     verifica_record(obj, utente, "Movimento non trovato")
+    data_prima = obj.data
     for k, v in data.model_dump(exclude_unset=True).items():
         setattr(obj, k, v)
     forza_chiesa(obj, utente)
     applica_chiesa(db, obj)
+    assegna_conto(db, obj, utente)
+    verifica_anni_aperti(db, data_prima, obj.data)
     db.commit()
     db.refresh(obj)
     return _hydrate(db, obj)
@@ -286,6 +308,7 @@ def delete_movimento(
     if not obj:
         raise HTTPException(404, "Movimento non trovato")
     verifica_record(obj, utente, "Movimento non trovato")
+    verifica_anni_aperti(db, obj.data)
     if obj.allegato_path and os.path.exists(obj.allegato_path):
         os.remove(obj.allegato_path)
     db.delete(obj)
@@ -373,14 +396,12 @@ def riepilogo(
     al: Optional[date] = None,
     chiesa_id: Optional[int] = None,
     cassa: Optional[str] = None,
+    anno: Optional[int] = None,
     db: Session = Depends(get_db),
     utente: models.Utente = Depends(get_current_user),
 ):
     q = _filtra_cassa(db.query(models.MovimentoContabile), utente, chiesa_id, cassa)
-    if dal:
-        q = q.filter(models.MovimentoContabile.data >= dal)
-    if al:
-        q = q.filter(models.MovimentoContabile.data <= al)
+    q = _periodo(q, models.MovimentoContabile.data, anno, dal, al)
 
     movimenti = q.all()
 
@@ -430,12 +451,70 @@ def riepilogo(
 
 # ─── Export Excel ─────────────────────────────────────────────────────────────
 
+def _fogli_anno(wb, db: Session, utente, anno: int, cassa: Optional[str], header_fill, header_font) -> None:
+    """Fogli aggiuntivi per l'anno contabile: situazione dei conti e giroconti."""
+    from openpyxl.styles import Font
+    from app.routers.conti import conti_visibili, situazione, nome_cassa, nomi_chiese
+
+    conti = conti_visibili(db, utente, cassa)
+    sit = situazione(db, anno, conti)
+    ws = wb.create_sheet("Situazione conti")
+    intest = ["Cassa", "Conto", "Riporto 1/1", "Apertura", "Entrate", "Uscite", "Giroconti in", "Giroconti out", "Saldo 31/12"]
+    for col, h in enumerate(intest, 1):
+        c = ws.cell(row=1, column=col, value=h)
+        c.fill, c.font = header_fill, header_font
+    r = 2
+    for cassa_ in sit["casse"]:
+        for k in cassa_["conti"]:
+            valori = [cassa_["cassa"], k["nome"], k["riporto"], k["apertura"], k["entrate"], k["uscite"],
+                      k["giro_in"], k["giro_out"], k["saldo_finale"]]
+            for col, v in enumerate(valori, 1):
+                cell = ws.cell(row=r, column=col, value=float(v) if col > 2 else v)
+                if col > 2:
+                    cell.number_format = '#,##0.00'
+            r += 1
+    t = sit["totali"]
+    for col, v in enumerate(["TOTALE", "", t["riporto"], t["apertura"], t["entrate"], t["uscite"],
+                             t["giro_in"], t["giro_out"], t["saldo_finale"]], 1):
+        cell = ws.cell(row=r, column=col, value=float(v) if col > 2 else v)
+        cell.font = Font(bold=True)
+        if col > 2:
+            cell.number_format = '#,##0.00'
+    for col in "AB":
+        ws.column_dimensions[col].width = 28
+    for col in "CDEFGHI":
+        ws.column_dimensions[col].width = 15
+
+    ids = {c.id for c in conti}
+    chiese = nomi_chiese(db)
+    tutti = {c.id: c for c in db.query(models.ContoFinanziario).all()}
+    nome = lambda i: f"{nome_cassa(tutti[i].chiesa_id, chiese)} – {tutti[i].nome}" if i in tutti else ""  # noqa: E731
+    wg = wb.create_sheet("Giroconti")
+    for col, h in enumerate(["Data", "Da", "A", "Importo (€)", "Descrizione"], 1):
+        c = wg.cell(row=1, column=col, value=h)
+        c.fill, c.font = header_fill, header_font
+    giro = (db.query(models.Giroconto)
+            .filter(models.Giroconto.data >= date(anno, 1, 1), models.Giroconto.data < date(anno + 1, 1, 1))
+            .order_by(models.Giroconto.data).all())
+    r = 2
+    for g in giro:
+        if g.conto_da_id not in ids and g.conto_a_id not in ids:
+            continue
+        for col, v in enumerate([g.data.isoformat(), nome(g.conto_da_id), nome(g.conto_a_id), float(g.importo), g.descrizione or ""], 1):
+            cell = wg.cell(row=r, column=col, value=v)
+            if col == 4:
+                cell.number_format = '#,##0.00'
+        r += 1
+    for col, w in zip("ABCDE", (12, 36, 36, 14, 40)):
+        wg.column_dimensions[col].width = w
+
 @router.get("/export/excel")
 def export_excel(
     dal: Optional[date] = None,
     al: Optional[date] = None,
     chiesa_id: Optional[int] = None,
     cassa: Optional[str] = None,
+    anno: Optional[int] = None,
     db: Session = Depends(get_db),
     utente: models.Utente = Depends(get_current_user),
 ):
@@ -444,10 +523,7 @@ def export_excel(
     from openpyxl.utils import get_column_letter
 
     q = _filtra_cassa(db.query(models.MovimentoContabile), utente, chiesa_id, cassa)
-    if dal:
-        q = q.filter(models.MovimentoContabile.data >= dal)
-    if al:
-        q = q.filter(models.MovimentoContabile.data <= al)
+    q = _periodo(q, models.MovimentoContabile.data, anno, dal, al)
     movimenti = q.order_by(models.MovimentoContabile.data.desc()).all()
 
     wb = openpyxl.Workbook()
@@ -455,7 +531,8 @@ def export_excel(
     ws.title = "Movimenti"
 
     # Header
-    headers = ["Data", "Tipo", "Descrizione", "Importo (€)", "Categoria", "Fornitore", "N° Documento", "Metodo Pagamento", "Note", "Cassa"]
+    headers = ["Data", "Tipo", "Descrizione", "Importo (€)", "Categoria", "Fornitore", "N° Documento", "Metodo Pagamento", "Note", "Cassa", "Conto"]
+    nomi_conti = {c.id: c.nome for c in db.query(models.ContoFinanziario).all()}
     nomi_chiese = _nomi_chiese(db)
     header_fill = PatternFill(start_color="1e3a5f", end_color="1e3a5f", fill_type="solid")
     header_font = Font(color="FFFFFF", bold=True)
@@ -485,6 +562,7 @@ def export_excel(
         ws.cell(row=row_idx, column=8, value=m.metodo_pagamento or "")
         ws.cell(row=row_idx, column=9, value=m.note or "")
         ws.cell(row=row_idx, column=10, value=nomi_chiese.get(m.chiesa_id, "") if m.chiesa_id else CASSA_PARROCCHIA)
+        ws.cell(row=row_idx, column=11, value=nomi_conti.get(m.conto_id, ""))
 
     # Auto column widths
     for col in range(1, len(headers) + 1):
@@ -504,11 +582,14 @@ def export_excel(
     saldo = sum(float(m.importo) for m in movimenti if m.tipo == "entrata") - sum(float(m.importo) for m in movimenti if m.tipo == "uscita")
     ws.cell(row=tot_row + 2, column=4, value=saldo).number_format = '#,##0.00'
 
+    if anno:
+        _fogli_anno(wb, db, utente, anno, cassa, header_fill, header_font)
+
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)
 
-    filename = f"contabilita_{dal or 'inizio'}_{al or 'oggi'}.xlsx"
+    filename = f"contabilita_{anno}.xlsx" if anno else f"contabilita_{dal or 'inizio'}_{al or 'oggi'}.xlsx"
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

@@ -8,6 +8,7 @@ stampato sui certificati e, se vuoto, viene compilato col nome della chiesa.
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -117,6 +118,9 @@ def create_chiesa(
     db.add(obj)
     db.flush()
     _unica_principale(db, obj)
+    # Ogni chiesa ha la sua cassa: parte con il conto "Contanti"
+    from app.routers.conti import assicura_contanti
+    assicura_contanti(db, obj.id)
     db.commit()
     db.refresh(obj)
     return obj
@@ -159,7 +163,20 @@ def delete_chiesa(
             status_code=409,
             detail=f"La chiesa è collegata a {in_uso} sacramenti: disattivala invece di eliminarla",
         )
-    # Eventi e movimenti restano, semplicemente senza chiesa
+    conti = db.query(models.ContoFinanziario).filter(models.ContoFinanziario.chiesa_id == chiesa_id).all()
+    ids = [c.id for c in conti]
+    if ids and (
+        db.query(models.MovimentoContabile).filter(models.MovimentoContabile.conto_id.in_(ids)).count()
+        or db.query(models.Giroconto).filter(or_(models.Giroconto.conto_da_id.in_(ids),
+                                                 models.Giroconto.conto_a_id.in_(ids))).count()
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="La chiesa ha conti con movimenti registrati: disattivala invece di eliminarla",
+        )
+    for c in conti:
+        db.delete(c)
+    # Eventi restano, semplicemente senza chiesa
     for Model in (models.Evento, models.MovimentoContabile):
         db.query(Model).filter(Model.chiesa_id == chiesa_id).update(
             {Model.chiesa_id: None}, synchronize_session=False

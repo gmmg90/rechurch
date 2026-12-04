@@ -88,16 +88,51 @@ def get_stats(
     return {**totals, "per_anno": per_anno, "per_mese": per_mese, "per_decennio": per_decennio}
 
 
-@router.get("/dashboard/")
-def dashboard_summary(
+@router.get("/anni")
+def anni_presenti(
     db: Session = Depends(get_db),
     utente: models.Utente = Depends(get_current_user),
 ):
-    """Single endpoint returning all dashboard summary data."""
+    """Anni in cui ci sono registrazioni, per i selettori d'anno delle liste
+    (dal più recente). Per un utente di una chiesa, solo i suoi record."""
+    from sqlalchemy import extract
     cid = chiesa_utente(utente)
+    sorgenti = {
+        "battesimi": (models.Battesimo, models.Battesimo.data_battesimo),
+        "comunioni": (models.Comunione, models.Comunione.data_comunione),
+        "cresime": (models.Cresima, models.Cresima.data_cresima),
+        "matrimoni": (models.Matrimonio, models.Matrimonio.data_matrimonio),
+        "eventi": (models.Evento, models.Evento.data_inizio),
+    }
+    risultato = {}
+    for chiave, (Model, col) in sorgenti.items():
+        q = db.query(extract("year", col)).distinct()
+        if cid:
+            q = q.filter(Model.chiesa_id == cid)
+        risultato[chiave] = sorted({int(a) for (a,) in q.all() if a}, reverse=True)
+    return risultato
+
+
+@router.get("/dashboard/")
+def dashboard_summary(
+    anno: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+    utente: models.Utente = Depends(get_current_user),
+):
+    """Single endpoint returning all dashboard summary data.
+    Con ``anno`` i contatori dei sacramenti si riferiscono a quell'anno."""
+    cid = chiesa_utente(utente)
+    date_sacramento = {
+        models.Battesimo: models.Battesimo.data_battesimo,
+        models.Cresima: models.Cresima.data_cresima,
+        models.Matrimonio: models.Matrimonio.data_matrimonio,
+    }
 
     def _q(Model):
         q = db.query(Model)
+        if anno and Model in date_sacramento:
+            col = date_sacramento[Model]
+            q = q.filter(col >= date(anno, 1, 1), col < date(anno + 1, 1, 1))
         return q.filter(Model.chiesa_id == cid) if cid else q
     from datetime import date
     from calendar import monthrange

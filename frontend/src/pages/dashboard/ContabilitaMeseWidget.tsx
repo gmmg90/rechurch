@@ -8,7 +8,7 @@ const fmt = (n: number) => new Intl.NumberFormat('it-IT', { style: 'currency', c
 export default function ContabilitaMeseWidget() {
   const { data, isLoading } = useQuery({
     queryKey: ['dashboard-summary'],
-    queryFn: dashboardApi.summary,
+    queryFn: () => dashboardApi.summary(),
     staleTime: 60_000,
   })
 

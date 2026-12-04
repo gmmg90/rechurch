@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../contexts/AuthContext'
+import { AnnoSelect, useAnniPresenti } from '../components/SelettoreAnni'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Droplets, Star, Heart, Search, X,
@@ -244,6 +245,20 @@ export default function Dashboard() {
   const [chartType, setChartType] = useState<'area' | 'bar'>('area')
   const [dal, setDal] = useState('')
   const [al, setAl] = useState('')
+  // Anno scelto: imposta contatori e grafico su quell'anno ('' = tutti)
+  const [annoDash, setAnnoDash] = useState('')
+  const { data: anniPresenti } = useAnniPresenti()
+  const anniSacramenti = Array.from(new Set([
+    ...(anniPresenti?.battesimi ?? []), ...(anniPresenti?.cresime ?? []), ...(anniPresenti?.matrimoni ?? []),
+  ]))
+  const scegliAnno = (v: string) => {
+    setAnnoDash(v)
+    setDal(v ? `${v}-01-01` : '')
+    setAl(v ? `${v}-12-31` : '')
+  }
+  const selettoreAnno = (
+    <AnnoSelect anni={anniSacramenti} value={annoDash} onChange={scegliAnno} className="font-semibold" />
+  )
   const [activeDonut, setActiveDonut] = useState(0)
   const [layouts, setLayouts] = useState<Layouts>(loadLayouts)
   const isMobile = useIsMobile()
@@ -259,8 +274,8 @@ export default function Dashboard() {
   })
 
   const { data: summary } = useQuery({
-    queryKey: ['dashboard-summary'],
-    queryFn: dashboardApi.summary,
+    queryKey: ['dashboard-summary', annoDash],
+    queryFn: () => dashboardApi.summary(annoDash ? Number(annoDash) : undefined),
     staleTime: 60_000,
   })
 
@@ -330,13 +345,13 @@ export default function Dashboard() {
         </div>
         <div className="flex items-center gap-2 text-xs">
           <CalendarRange size={14} className="text-gray-400" />
-          <input type="date" value={dal} onChange={e => setDal(e.target.value)}
+          <input type="date" value={dal} onChange={e => { setDal(e.target.value); setAnnoDash('') }}
             className="border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300" />
           <span className="text-gray-400">—</span>
-          <input type="date" value={al} onChange={e => setAl(e.target.value)}
+          <input type="date" value={al} onChange={e => { setAl(e.target.value); setAnnoDash('') }}
             className="border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300" />
           {hasDateFilter && (
-            <button onClick={() => { setDal(''); setAl('') }}
+            <button onClick={() => { setDal(''); setAl(''); setAnnoDash('') }}
               className="p-1.5 text-gray-400 hover:text-red-500 rounded-lg hover:bg-red-50 transition-colors" title="Rimuovi filtro">
               <X size={14} />
             </button>
@@ -450,9 +465,12 @@ export default function Dashboard() {
   if (isMobile) {
     return (
       <div className="p-4 min-h-screen bg-gray-50">
-        <div className="mb-4">
-          <h1 className="text-2xl font-bold text-gray-800">Dashboard</h1>
-          <p className="text-gray-500 text-sm mt-0.5">Panoramica parrocchiale</p>
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-800">Dashboard</h1>
+            <p className="text-gray-500 text-sm mt-0.5">{annoDash ? `Anno ${annoDash}` : 'Panoramica parrocchiale'}</p>
+          </div>
+          {selettoreAnno}
         </div>
         <div className="mb-4"><GlobalSearch /></div>
 
@@ -471,9 +489,12 @@ export default function Dashboard() {
     <div className="p-6 min-h-screen bg-gray-50">
       {/* Top bar */}
       <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800">Dashboard</h1>
-          <p className="text-gray-500 text-sm mt-0.5">Panoramica parrocchiale</p>
+        <div className="flex items-center gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-800">Dashboard</h1>
+            <p className="text-gray-500 text-sm mt-0.5">{annoDash ? `Anno ${annoDash}` : 'Panoramica parrocchiale'}</p>
+          </div>
+          {selettoreAnno}
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           <GlobalSearch />

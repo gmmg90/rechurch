@@ -105,6 +105,8 @@ valida_domini() {  # valida_domini <slug> <domini> → stampa la lista normalizz
             fi
         done
         [[ "$d" == "$(get_var "$HOME_DIR/.env" PANNELLO_DOMAIN)" ]] && die "Il dominio $d è quello del pannello."
+        base="$(get_var "$HOME_DIR/.env" DOMINIO_BASE)"
+        [[ -n "$base" && ( "$d" == "$base" || "$d" == "www.$base" ) ]] && die "Il dominio $d è quello della pagina di accesso."
         out+=("$d")
     done
     (IFS=,; echo "${out[*]}")
@@ -129,9 +131,10 @@ exists_slug() { [[ -f "$(parish_env "$1")" ]] || die "Parrocchia '$1' non trovat
 generate() {
     need_init
     local compose="$HOME_DIR/docker-compose.yml" caddy="$HOME_DIR/caddy/conf/Caddyfile"
-    local acme slug domains tmp pannello
+    local acme slug domains tmp pannello base
     acme="$(get_var "$HOME_DIR/.env" ACME_EMAIL)"
     mkdir -p "$HOME_DIR/caddy/conf" "$HOME_DIR/caddy/data" "$HOME_DIR/caddy/config"
+    genera_sito
 
     # docker-compose.yml
     tmp="$(mktemp)"
@@ -157,6 +160,7 @@ services:
       - "443:443/udp"
     volumes:
       - ./caddy/conf:/etc/caddy:ro
+      - ./sito:/srv/sito:ro
       - ./caddy/data:/data
       - ./caddy/config:/config
     # Il pannello del gestore gira sull'host (deve comandare Docker)
@@ -222,6 +226,20 @@ EOF
             echo "	reverse_proxy p-${slug}:8000"
             echo "}"
         done
+        if sito_attivo; then
+            base="$(get_var "$HOME_DIR/.env" DOMINIO_BASE)"
+            echo
+            echo "# Pagina di accesso alle parrocchie (deploy/sito)"
+            echo "$base {"
+            echo "	import comune"
+            echo "	header /c/* Cache-Control \"no-store\""
+            echo "	root * /srv/sito"
+            echo "	file_server"
+            echo "}"
+            echo "www.$base {"
+            echo "	redir https://$base{uri} permanent"
+            echo "}"
+        fi
         pannello="$(get_var "$HOME_DIR/.env" PANNELLO_DOMAIN)"
         if [[ -n "$pannello" ]]; then
             echo
@@ -234,6 +252,62 @@ EOF
         fi
     } > "$tmp"
     cat "$tmp" > "$caddy"; rm -f "$tmp"
+}
+
+# ── pagina di accesso sul dominio principale ──────────────────────────────────
+#
+# Pagina statica (deploy/sito) servita da Caddy su DOMINIO_BASE: si scrive il
+# codice della parrocchia e si entra nel suo gestionale. Non c'è un elenco
+# pubblico: per ogni parrocchia c'è solo c/<slug>.json con nome, città e
+# indirizzo, che la pagina legge quando il codice è giusto.
+
+sito_attivo() {
+    [[ -n "$(get_var "$HOME_DIR/.env" DOMINIO_BASE)" && "$(get_var "$HOME_DIR/.env" SITO_ACCESSO)" != "no" ]]
+}
+
+genera_sito() {
+    local dir="$HOME_DIR/sito" base email slug envf url
+    mkdir -p "$dir/c"
+    sito_attivo || return 0
+    base="$(get_var "$HOME_DIR/.env" DOMINIO_BASE)"
+    email="$(get_var "$HOME_DIR/.env" CONTATTO_EMAIL)"
+    # Contenuto aggiornato sul posto: Caddy monta la cartella
+    cp "$REPO_DIR"/deploy/sito/* "$dir/"
+    cp "$REPO_DIR/frontend/public/favicon.png" "$REPO_DIR/frontend/public/apple-touch-icon.png" "$dir/" 2>/dev/null || true
+    # Personalizzazione: i file in $HOME_DIR/sito-personale (es. una foto sfondo.jpg) hanno la precedenza
+    if [[ -d "$HOME_DIR/sito-personale" ]]; then cp -r "$HOME_DIR/sito-personale/." "$dir/"; fi
+    python3 - "$dir/config.js" "$base" "$email" <<'PY'
+import json, sys
+percorso, dominio, email = sys.argv[1:4]
+cfg = {"dominio": dominio}
+if email:
+    cfg["email"] = email
+open(percorso, "w", encoding="utf-8").write("window.RECHURCH_SITO = " + json.dumps(cfg, ensure_ascii=False) + ";\n")
+PY
+    rm -f "$dir"/c/*.json
+    for slug in $(list_slugs); do
+        envf="$(parish_env "$slug")"
+        url="https://$(get_var "$envf" DOMAINS | cut -d, -f1)"
+        # Nome e città aggiornati dalle Impostazioni della parrocchia (dal suo DB)
+        python3 - "$dir/c/$slug.json" "$slug" "$(get_var "$envf" PARROCCHIA_NOME)" "$url" \
+            "$HOME_DIR/data/$slug/rechurch.db" <<'PY'
+import json, os, sqlite3, sys
+percorso, codice, nome, url, db = sys.argv[1:6]
+citta = ""
+if os.path.exists(db):
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
+        riga = con.execute("SELECT nome, citta FROM parrocchia_config LIMIT 1").fetchone()
+        con.close()
+        if riga:
+            nome, citta = riga[0] or nome, riga[1] or ""
+    except sqlite3.Error:
+        pass
+json.dump({"codice": codice, "nome": nome or codice, "citta": citta, "url": url},
+          open(percorso, "w", encoding="utf-8"), ensure_ascii=False)
+PY
+    done
+    chmod -R a+rX "$dir"
 }
 
 caddy_reload() {
@@ -438,6 +512,7 @@ scrivi_stato_auto() {  # scrivi_stato_auto <esito> <messaggio>
 # fallisce (es. build), il tentativo si ripete al controllo successivo.
 cmd_auto_update() {
     need_root; need_init
+    genera_sito || true
     local branch remoto installata
     branch="$(get_var "$HOME_DIR/.env" RECHURCH_BRANCH)"; branch="${branch:-main}"
     if ! git -C "$REPO_DIR" fetch -q origin "$branch"; then
@@ -721,6 +796,13 @@ pannello_otp() {
     echo
 }
 
+cmd_sito() {
+    need_root; need_init
+    sito_attivo || die "Imposta DOMINIO_BASE in $HOME_DIR/.env (e SITO_ACCESSO diverso da \"no\")."
+    generate; dc up -d caddy >/dev/null; caddy_reload
+    ok "Pagina di accesso aggiornata: https://$(get_var "$HOME_DIR/.env" DOMINIO_BASE)"
+}
+
 cmd_logs()    { need_init; local s="${1:-}"; [[ -z "$s" ]] && { dc logs --tail=100 -f; return; }; [[ "$s" == caddy ]] && { dc logs --tail=200 -f caddy; return; }; exists_slug "$s"; dc logs --tail=200 -f "p-$s"; }
 cmd_restart() { need_root; need_init; local s="${1:-}"; [[ -n "$s" ]] || die "Uso: $0 restart <slug>"; exists_slug "$s"; dc restart "p-$s"; }
 cmd_shell()   { need_root; need_init; local s="${1:-}"; [[ -n "$s" ]] || die "Uso: $0 shell <slug>"; exists_slug "$s"; dc exec "p-$s" sh; }
@@ -742,6 +824,7 @@ ReChurch — gestione multi-parrocchia   (dati in $HOME_DIR)
   restore <slug> <file.db|.tar.gz>       ripristina il database di una parrocchia
   reset-password <slug> <email>          genera una nuova password per un utente
   domini <slug> <dom1[,dom2]|auto>       cambia i domini di una parrocchia
+  sito                                   aggiorna la pagina di accesso su DOMINIO_BASE
   remove <slug>                          disattiva una parrocchia (i dati restano su disco)
   pannello installa <dominio> <email>    pannello web del gestore (password + codice OTP)
   pannello password | otp | stato | disattiva
@@ -768,6 +851,7 @@ main() {
         restore) cmd_restore "$@" ;;
         reset-password) cmd_reset_password "$@" ;;
         domini) cmd_domini "$@" ;;
+        sito) cmd_sito ;;
         pannello) cmd_pannello "$@" ;;
         logs) cmd_logs "$@" ;;
         restart) cmd_restart "$@" ;;

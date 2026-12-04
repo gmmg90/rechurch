@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { Search, Plus, Pencil, Trash2, FileDown, Droplets } from 'lucide-react'
+import { Search, Plus, Pencil, Trash2, FileDown, Droplets, Printer } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { battesimiApi, pdfApi, type Battesimo } from '../../api/client'
 import Pagination from '../../components/Pagination'
+import { AnnoSelect, useAnniPresenti } from '../../components/SelettoreAnni'
 import { CardList, CardItem, IconAction, Fab } from '../../components/Mobile'
 import { numeroRegistro, formatDate } from '../../utils/date'
 import { ChiesaFilter } from '../../components/ChiesaSelect'
@@ -15,6 +16,7 @@ const PAGE_SIZE = 50
 export default function BattesimiList() {
   const [search, setSearch] = useState('')
   const [anno, setAnno] = useState('')
+  const { data: anniPresenti } = useAnniPresenti()
   const [chiesa, setChiesa] = useState('')
   const [page, setPage] = useState(1)
   const navigate = useNavigate()
@@ -79,13 +81,16 @@ export default function BattesimiList() {
               onChange={e => setSearch(e.target.value)}
             />
           </div>
-          <input
-            type="number"
-            className="w-28 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
-            placeholder="Anno"
-            value={anno}
-            onChange={e => setAnno(e.target.value)}
-          />
+          <AnnoSelect anni={anniPresenti?.battesimi} value={anno} onChange={setAnno} className="w-full md:w-36" />
+          <a
+            href={pdfApi.elencoView('battesimi', { search: search || undefined, anno: anno || undefined, chiesa_id: chiesa || undefined })}
+            target="_blank"
+            rel="noreferrer"
+            className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-700 hover:bg-gray-50"
+            title="Stampa l'elenco con i filtri attuali"
+          >
+            <Printer size={15} /> Stampa
+          </a>
           <ChiesaFilter value={chiesa} onChange={setChiesa} />
         </div>
 

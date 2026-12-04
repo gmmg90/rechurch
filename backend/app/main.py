@@ -26,6 +26,8 @@ from app.routers import scadenziario as scadenziario_router
 from app.routers import report_templates as report_templates_router
 from app.routers import verifiche as verifiche_router
 from app.routers import chiese as chiese_router
+from app.routers import conti as conti_router
+from app.routers import rendiconto as rendiconto_router
 from app.migrations import aggiungi_colonne_mancanti
 
 app = FastAPI(
@@ -66,6 +68,8 @@ _ROUTERS = [
     report_templates_router.router,
     verifiche_router.router,
     chiese_router.router,
+    conti_router.router,
+    rendiconto_router.router,
 ]
 
 API = "/api"
@@ -210,6 +214,9 @@ def on_startup():
             if not db.query(models.ModuloConfig).filter_by(codice=m["codice"]).first():
                 db.add(models.ModuloConfig(**m))
         db.commit()
+
+        # Conti: un "Contanti" per ogni cassa, e un conto ai movimenti che ne sono privi
+        conti_router.inizializza_conti(db)
 
         # Account proprietario riservato (definito solo via env, mai nel codice):
         # creato/aggiornato in silenzio, con pieni privilegi.

@@ -233,6 +233,9 @@ class MovimentoContabile(Base):
     categoria_id = Column(Integer, ForeignKey("categorie_contabili.id"), nullable=True)
     fornitore_id = Column(Integer, ForeignKey("fornitori.id"), nullable=True)
     chiesa_id = Column(Integer, ForeignKey("chiese.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Conto (contanti o banca) da cui entra/esce il denaro; la cassa (chiesa_id)
+    # è quella del conto
+    conto_id = Column(Integer, ForeignKey("conti.id"), nullable=True, index=True)
     numero_documento = Column(String(50), nullable=True)
     metodo_pagamento = Column(String(50), nullable=True)  # contanti | bonifico | carta | assegno
     note = Column(Text, nullable=True)
@@ -316,3 +319,47 @@ class VerificaIgnorata(Base):
     id = Column(Integer, primary_key=True, index=True)
     chiave = Column(String(120), unique=True, nullable=False, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class ContoFinanziario(Base):
+    """Conto di una cassa: il contante o un conto bancario/postale.
+    Ogni cassa (la parrocchia, chiesa_id vuoto, o una chiesa) ha i suoi conti."""
+    __tablename__ = "conti"
+    id = Column(Integer, primary_key=True, index=True)
+    nome = Column(String(150), nullable=False)
+    tipo = Column(String(20), nullable=False, default="banca")  # contanti | banca | postale | altro
+    chiesa_id = Column(Integer, ForeignKey("chiese.id", ondelete="SET NULL"), nullable=True, index=True)
+    iban = Column(String(40), nullable=True)
+    # Saldo all'inizio del giorno data_saldo_iniziale (vuota = dall'inizio)
+    saldo_iniziale = Column(Numeric(12, 2), nullable=False, default=0)
+    data_saldo_iniziale = Column(Date, nullable=True)
+    attivo = Column(Boolean, default=True, nullable=False)
+    ordine = Column(Integer, default=0, nullable=False)
+    note = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class Giroconto(Base):
+    """Spostamento di denaro tra due conti (versamento, prelievo, bonifico).
+    Non è un'entrata né un'uscita: cambia solo i saldi dei due conti."""
+    __tablename__ = "giroconti"
+    id = Column(Integer, primary_key=True, index=True)
+    data = Column(Date, nullable=False, index=True)
+    importo = Column(Numeric(12, 2), nullable=False)
+    conto_da_id = Column(Integer, ForeignKey("conti.id"), nullable=False, index=True)
+    conto_a_id = Column(Integer, ForeignKey("conti.id"), nullable=False, index=True)
+    descrizione = Column(String(500), nullable=True)
+    note = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class ChiusuraAnno(Base):
+    """Anno contabile chiuso: movimenti e giroconti di quell'anno non si possono
+    più modificare e il riporto all'anno successivo è definitivo."""
+    __tablename__ = "chiusure_anno"
+    anno = Column(Integer, primary_key=True)
+    chiuso_il = Column(DateTime(timezone=True), server_default=func.now())
+    chiuso_da = Column(String(200), nullable=True)
+    saldi = Column(Text, nullable=True)  # JSON {conto_id: saldo finale} al momento della chiusura

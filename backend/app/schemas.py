@@ -434,6 +434,7 @@ class MovimentoContabileBase(BaseModel):
     categoria_id: Optional[int] = None
     fornitore_id: Optional[int] = None
     chiesa_id: Optional[int] = None
+    conto_id: Optional[int] = None
     numero_documento: Optional[str] = None
     metodo_pagamento: Optional[str] = None
     note: Optional[str] = None
@@ -449,6 +450,7 @@ class MovimentoContabileUpdate(BaseModel):
     categoria_id: Optional[int] = None
     fornitore_id: Optional[int] = None
     chiesa_id: Optional[int] = None
+    conto_id: Optional[int] = None
     numero_documento: Optional[str] = None
     metodo_pagamento: Optional[str] = None
     note: Optional[str] = None
@@ -458,6 +460,8 @@ class MovimentoContabileResponse(MovimentoContabileBase):
     categoria_nome: Optional[str] = None
     fornitore_nome: Optional[str] = None
     chiesa_nome: Optional[str] = None
+    conto_nome: Optional[str] = None
+    anno_chiuso: bool = False
     allegato_path: Optional[str] = None
     allegato_nome: Optional[str] = None
     created_at: Optional[datetime] = None
@@ -656,3 +660,71 @@ class AssegnaChiesaRequest(BaseModel):
     sovrascrivi: bool = False
     # Aggiorna anche il testo "luogo" con il nome della chiesa
     aggiorna_luogo: bool = True
+
+
+# ─── Conti, giroconti, anni contabili ─────────────────────────────────────────
+
+class ContoBase(BaseModel):
+    nome: str
+    tipo: str = "banca"  # contanti | banca | postale | altro
+    chiesa_id: Optional[int] = None
+    iban: Optional[str] = None
+    saldo_iniziale: Decimal = Decimal("0")
+    data_saldo_iniziale: OptDate = None
+    attivo: bool = True
+    ordine: int = 0
+    note: Optional[str] = None
+
+
+class ContoCreate(ContoBase):
+    pass
+
+
+class ContoUpdate(BaseModel):
+    nome: Optional[str] = None
+    tipo: Optional[str] = None
+    iban: Optional[str] = None
+    saldo_iniziale: Optional[Decimal] = None
+    data_saldo_iniziale: OptDate = None
+    attivo: Optional[bool] = None
+    ordine: Optional[int] = None
+    note: Optional[str] = None
+
+
+class ContoResponse(ContoBase):
+    id: int
+    cassa: str = ""          # nome della cassa (parrocchia o chiesa)
+    saldo_attuale: Decimal = Decimal("0")
+    movimenti: int = 0       # movimenti + giroconti collegati
+    model_config = {"from_attributes": True}
+
+
+class GirocontoBase(BaseModel):
+    data: date
+    importo: Decimal
+    conto_da_id: int
+    conto_a_id: int
+    descrizione: Optional[str] = None
+    note: Optional[str] = None
+
+
+class GirocontoCreate(GirocontoBase):
+    pass
+
+
+class GirocontoUpdate(BaseModel):
+    data: OptDate = None
+    importo: Optional[Decimal] = None
+    conto_da_id: Optional[int] = None
+    conto_a_id: Optional[int] = None
+    descrizione: Optional[str] = None
+    note: Optional[str] = None
+
+
+class GirocontoResponse(GirocontoBase):
+    id: int
+    conto_da_nome: Optional[str] = None
+    conto_a_nome: Optional[str] = None
+    anno_chiuso: bool = False
+    created_at: Optional[datetime] = None
+    model_config = {"from_attributes": True}
