@@ -4,154 +4,152 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Accedi · ReChurch</title>
-  <meta name="description" content="Accedi al gestionale della tua parrocchia.">
+  <meta name="description" content="Entra nel gestionale della tua parrocchia.">
   <meta name="robots" content="noindex">
-  <link rel="icon" type="image/png" href="favicon.png">
+  <meta name="theme-color" content="#fbf9f6">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2316140f'/%3E%3Cpath d='M29 12h6v8h8v6h-8v26h-6V26h-8v-6h8z' fill='%23fbf9f6'/%3E%3C/svg%3E">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preload" as="image" href="sfondo-login.webp">
   <style>
+    /* Stessi colori e caratteri del sito rechurch.it */
     :root {
-      --ink: #14121f;
-      --muted: #5f5d70;
-      --soft: #8b8a99;
-      --line: #e6e5ee;
-      --bg: #f6f6f9;
-      --card: #ffffff;
-      --accent: #4f46e5;
-      --accent-soft: #eef0ff;
-      --ok: #15803d;
-      --err: #b42318;
-      --title: "Avenir Next", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
-      --text: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --bg: #fbf9f6; --white: #fff;
+      --ink: #16140f; --ink-2: #4a443b; --muted: #857c70; --line: #ebe4d9;
+      --accent: #a03d2c; --ok: #2b6b45;
+      --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --display: ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
       --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
     }
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; }
-    body { overflow-x: hidden; font: 15px/1.5 var(--text); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      font: 16px/1.6 var(--sans); color: var(--ink); background: #f1f3f8; -webkit-font-smoothing: antialiased;
+      overflow-x: hidden; display: flex; flex-direction: column; min-height: 100vh;
+    }
     a { color: inherit; }
 
-    /* Barra in alto */
-    header {
-      position: sticky; top: 0; z-index: 5; height: 64px;
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 0 max(16px, calc((100vw - 1120px) / 2));
-      background: rgba(255, 255, 255, .92); backdrop-filter: blur(8px);
+    /* Barra in alto, come quella del sito */
+    .nav {
+      position: sticky; top: 0; z-index: 10; background: rgba(251, 249, 246, .9);
+      backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
       border-bottom: 1px solid var(--line);
     }
-    .logo { font: 800 21px/1 var(--title); letter-spacing: -.02em; text-decoration: none; }
-    .logo span { color: var(--accent); }
-    nav { display: flex; align-items: center; gap: 8px; }
+    .nav .wrap {
+      max-width: 1200px; margin: 0 auto; padding: 0 24px; height: 68px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font: 700 1.1rem/1 var(--display); letter-spacing: -.02em; text-decoration: none; }
+    .brand i { width: 30px; height: 30px; border-radius: 9px; background: var(--ink); display: grid; place-items: center; }
+    .brand svg { width: 17px; height: 17px; }
+    .azioni { display: flex; align-items: center; gap: 8px; }
     .btn {
-      display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 999px;
-      font: 600 13px/1 var(--text); text-decoration: none; white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px;
+      font: 600 .92rem/1.2 var(--sans); text-decoration: none; border: 1px solid transparent; white-space: nowrap;
+      transition: background .2s, border-color .2s;
     }
-    .btn-outline { border: 1.5px solid var(--ink); }
-    .btn-accent { background: var(--accent); color: #fff; }
-    .btn-accent:hover { background: #4338ca; }
+    .btn-dark { background: var(--ink); color: #fff; }
+    .btn-dark:hover { background: #2c2822; }
+    .btn-line { border-color: #d9d0c1; color: var(--ink); }
+    .btn-line:hover { border-color: var(--ink); }
 
-    /* Due colonne: immagine e accesso */
-    main { display: grid; grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); min-height: calc(100vh - 64px); }
-    .visual {
-      margin: 0; position: relative; overflow: hidden; background-color: #241f3d;
-      /* Una foto sfondo.jpg, se presente, copre l'illustrazione */
-      background-image: url("sfondo.jpg"), url("sfondo.svg");
-      background-size: cover; background-position: center; background-repeat: no-repeat;
+    /* Sfondo: la chiesa a sinistra, lo spazio chiaro a destra per il modulo */
+    main {
+      flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
+      background: #f1f3f8 url("sfondo-login.webp") left center / cover no-repeat;
     }
-    .visual::after {
-      content: ""; position: absolute; inset: 0;
-      background: linear-gradient(180deg, rgba(20, 16, 40, 0) 45%, rgba(20, 16, 40, .78) 100%);
+    .accesso {
+      display: flex; align-items: center; padding: 48px 48px 48px 40px;
+      /* Se lo schermo è meno largo del previsto, il modulo resta comunque su fondo chiaro */
+      background: linear-gradient(90deg, rgba(241, 243, 248, 0) 0, rgba(241, 243, 248, .8) 140px, rgba(241, 243, 248, .9) 100%);
     }
-    .visual figcaption { position: absolute; z-index: 1; left: 32px; right: 32px; bottom: 36px; color: #fff; }
-    .eyebrow {
-      display: flex; align-items: center; gap: 8px; margin: 0 0 10px;
-      font: 600 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent);
+    @media (min-aspect-ratio: 16/10) { .accesso { background: none; } }
+    .box { width: 100%; max-width: 400px; }
+    .occhiello {
+      display: flex; align-items: center; gap: 10px; margin: 0 0 14px;
+      font: 600 .74rem/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--accent);
     }
-    .eyebrow::before { content: ""; width: 18px; height: 2px; background: currentColor; }
-    .visual .eyebrow { color: #c7c9ff; }
-    .visual h2 { margin: 0; max-width: 15em; font: 800 clamp(24px, 2.6vw, 36px)/1.15 var(--title); letter-spacing: -.02em; }
+    .occhiello::before { content: ""; width: 22px; height: 2px; background: currentColor; }
+    h1 { margin: 0 0 .4em; font: 700 clamp(2.2rem, 3.6vw, 3.1rem)/1.02 var(--display); letter-spacing: -.035em; }
+    h1 em { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -.01em; color: var(--accent); }
+    .intro { margin: 0 0 26px; color: var(--ink-2); font-size: .98rem; }
+    code { font: .86em var(--mono); background: #ece6dc; padding: 1px 6px; border-radius: 5px; }
 
-    .accesso { display: flex; align-items: center; justify-content: center; padding: 48px 24px; }
-    .box { width: 100%; max-width: 380px; }
-    h1 { margin: 0 0 12px; font: 800 clamp(32px, 3.4vw, 44px)/1.02 var(--title); letter-spacing: -.03em; }
-    .intro { margin: 0 0 28px; color: var(--muted); font-size: 14px; }
-    code { font: 13px var(--mono); background: #ecebf3; padding: 1px 5px; border-radius: 4px; }
-
-    label { display: block; margin: 0 0 6px; font-weight: 600; font-size: 13px; }
+    label { display: block; margin: 0 0 6px; font-weight: 600; font-size: .88rem; }
     .campo {
-      display: flex; border: 1px solid var(--line); border-radius: 10px; background: var(--card); overflow: hidden;
+      display: flex; border: 1px solid #ddd5c8; border-radius: 14px; background: var(--white); overflow: hidden;
       transition: border-color .15s, box-shadow .15s;
     }
-    .campo:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79, 70, 229, .15); }
-    .campo.errore { border-color: var(--err); }
-    .campo input {
-      flex: 1; min-width: 0; border: 0; outline: 0; padding: 12px 14px; font: 15px var(--text); background: transparent;
-    }
+    .campo:focus-within { border-color: var(--ink); box-shadow: 0 0 0 4px rgba(22, 20, 15, .08); }
+    .campo.errore { border-color: var(--accent); }
+    .campo input { flex: 1; min-width: 0; border: 0; outline: 0; padding: 14px 16px; font: 1rem var(--sans); background: transparent; color: var(--ink); }
     .suffisso {
-      display: flex; align-items: center; padding: 0 12px; background: #f1f1f6; border-left: 1px solid var(--line);
-      font: 13px var(--mono); color: var(--muted); white-space: nowrap; max-width: 55%; overflow: hidden; text-overflow: ellipsis;
+      display: flex; align-items: center; padding: 0 14px; background: #f6f2ea; border-left: 1px solid #ebe4d9;
+      font: .84rem var(--mono); color: var(--muted); white-space: nowrap; max-width: 55%; overflow: hidden; text-overflow: ellipsis;
     }
-    .stato { min-height: 22px; margin: 8px 0 0; font-size: 13px; }
-    .stato.ok { color: var(--ok); }
-    .stato.err { color: var(--err); }
+    .stato { min-height: 24px; margin: 8px 0 0; font-size: .88rem; }
+    .stato.ok { color: var(--ok); font-weight: 600; }
+    .stato.err { color: var(--accent); }
 
-    .recenti { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+    .recenti { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
     .recenti button {
-      border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 11px;
-      font: 12px var(--mono); color: var(--ink); cursor: pointer;
+      border: 1px solid #ddd5c8; background: var(--white); border-radius: 999px; padding: 4px 12px;
+      font: .8rem var(--mono); color: var(--ink); cursor: pointer;
     }
-    .recenti button:hover { border-color: var(--accent); color: var(--accent); }
+    .recenti button:hover { border-color: var(--ink); }
 
-    .scelte { display: grid; gap: 10px; margin: 28px 0 0; }
+    .scelte { display: grid; gap: 10px; margin: 26px 0 0; }
     .scelta {
       display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--line);
-      border-radius: 12px; background: var(--card); text-decoration: none; transition: border-color .15s, transform .15s, opacity .15s;
+      border-radius: 18px; background: var(--white); text-decoration: none;
+      box-shadow: 0 1px 2px rgba(22, 20, 15, .04); transition: border-color .15s, transform .15s, opacity .15s;
     }
-    .scelta:hover { border-color: var(--accent); transform: translateY(-1px); }
-    .scelta[aria-disabled="true"] { opacity: .45; pointer-events: none; }
-    .icona {
-      flex: none; width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center;
-      background: var(--accent-soft); color: var(--accent);
-    }
-    .scelta strong { display: block; font-size: 14px; }
-    .scelta small { display: block; color: var(--soft); font-size: 12px; }
-    .scelta .freccia { margin-left: auto; color: var(--soft); }
+    .scelta:hover { border-color: var(--ink); transform: translateY(-1px); }
+    .scelta[aria-disabled="true"] { opacity: .5; pointer-events: none; }
+    .icona { flex: none; width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; background: #f5e6de; color: var(--accent); }
+    .scelta strong { display: block; font-size: .95rem; }
+    .scelta small { display: block; color: var(--muted); font-size: .8rem; line-height: 1.4; }
+    .scelta .freccia { margin-left: auto; color: var(--muted); font-size: 1.3rem; }
 
-    .piede { margin: 28px 0 0; color: var(--muted); font-size: 12.5px; }
+    .piede { margin: 26px 0 0; color: var(--muted); font-size: .84rem; }
     .piede a { color: var(--accent); }
 
-    @media (max-width: 860px) {
-      main { grid-template-columns: minmax(0, 1fr); }
-      .visual { min-height: 190px; }
-      .visual figcaption { left: 20px; right: 20px; bottom: 18px; }
-      .visual h2 { font-size: 21px; }
-      .accesso { align-items: flex-start; padding: 32px 16px 48px; }
-      nav .btn-outline { display: none; }
-      .btn { padding: 0 12px; font-size: 12.5px; }
+    @media (max-width: 1100px) {
+      main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; background: var(--bg); }
+      .foto { height: 240px; background: #f1f3f8 url("sfondo-login.webp") 22% 38% / 150% auto no-repeat; }
+      .accesso { padding: 32px 16px 48px; background: none; }
+      .box { max-width: 520px; margin: 0 auto; }
+    }
+    @media (max-width: 600px) {
+      .foto { height: 190px; background-size: 185% auto; background-position: 14% 34%; }
+    }
+    @media (max-width: 520px) {
+      .nav .wrap { padding: 0 16px; }
+      .btn { padding: 9px 14px; font-size: .86rem; }
+      .torna { display: none; }
     }
   </style>
 </head>
 <body>
-  <header>
-    <a class="logo" href="./"><span>Re</span>Church</a>
-    <nav>
-      <a class="btn btn-outline" href="./" aria-current="page">Accedi</a>
-      <a class="btn btn-accent" id="contatto" href="#" hidden>Richiedi informazioni</a>
-    </nav>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="./"><i><svg viewBox="0 0 24 24" fill="#fbf9f6" aria-hidden="true"><path d="M10.6 2.5h2.8v4.5h4v2.8h-4v11.7h-2.8V9.8h-4V7h4z"/></svg></i>ReChurch</a>
+      <div class="azioni">
+        <a class="btn btn-line torna" id="torna" href="/" hidden>← Torna al sito</a>
+        <a class="btn btn-dark" id="contatto" href="#" hidden>Scrivici</a>
+      </div>
+    </div>
   </header>
 
   <main>
-    <figure class="visual" role="img" aria-label="Interno di una chiesa">
-      <figcaption>
-        <p class="eyebrow">Area parrocchie</p>
-        <h2>Ogni parrocchia ha il suo indirizzo, i suoi registri, la sua comunità.</h2>
-      </figcaption>
-    </figure>
+    <div class="foto" aria-hidden="true"></div>
 
     <section class="accesso">
       <div class="box">
-        <p class="eyebrow">Accedi</p>
-        <h1>Entra nella tua parrocchia</h1>
-        <p class="intro">Scrivi il codice della tua parrocchia: è la prima parte dell'indirizzo che hai ricevuto,
-          ad esempio <code id="esempio">sanrocco</code>.</p>
+        <p class="occhiello">Accedi</p>
+        <h1>Entra nella tua <em>parrocchia.</em></h1>
+        <p class="intro">Scrivi il codice della tua parrocchia: è la prima parte dell'indirizzo che avete ricevuto,
+          ad esempio <code id="esempio">sanmichele</code>.</p>
 
         <form id="modulo" autocomplete="off" novalidate>
           <label for="codice">Codice parrocchia</label>
@@ -198,17 +196,22 @@
     var attuale = null, timer = null, richiesta = 0;
 
     el('suffisso').textContent = '.' + dominio;
-    // Pagina su /accedi/ di un sito esistente: il logo riporta al sito principale
-    if (cfg.home) document.querySelector('.logo').href = cfg.home;
     if (cfg.esempio) el('esempio').textContent = cfg.esempio;
-    if (cfg.email) {
-      var c = el('contatto');
-      c.href = 'mailto:' + cfg.email + '?subject=' + encodeURIComponent('Informazioni su ReChurch');
-      c.hidden = false;
+    var contatto = el('contatto'), scrivi = null;
+    if (cfg.home) {
+      // Pagina su /accedi/ del sito: logo e "Torna al sito" riportano lì,
+      // "Scrivici" porta al modulo contatti del sito
+      document.querySelector('.brand').href = cfg.home;
+      el('torna').href = cfg.home; el('torna').hidden = false;
+      scrivi = cfg.home.replace(/\/?$/, '/') + '#contatti';
+    } else if (cfg.email) {
+      scrivi = 'mailto:' + cfg.email + '?subject=' + encodeURIComponent('Informazioni su ReChurch');
+    }
+    if (scrivi) {
+      contatto.href = scrivi; contatto.hidden = false;
       el('piede').innerHTML = '';
-      el('piede').append(
-        'Non hai ancora ReChurch? ', link('Richiedi informazioni', c.href),
-        ' · Problemi di accesso? ', link('Scrivici', 'mailto:' + cfg.email + '?subject=' + encodeURIComponent('Problema di accesso')));
+      el('piede').append('Non avete ancora ReChurch? ', link('Attivate la parrocchia', scrivi),
+        ' · Problemi di accesso? ', link('Scriveteci', scrivi));
     }
     function link(testo, href) { var a = document.createElement('a'); a.href = href; a.textContent = testo; return a; }
 

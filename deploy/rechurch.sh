@@ -135,6 +135,7 @@ generate() {
     acme="$(get_var "$HOME_DIR/.env" ACME_EMAIL)"
     mkdir -p "$HOME_DIR/caddy/conf" "$HOME_DIR/caddy/data" "$HOME_DIR/caddy/config"
     genera_sito
+    pubblica_sito_pubblico
 
     # docker-compose.yml
     tmp="$(mktemp)"
@@ -325,6 +326,33 @@ json.dump({"codice": codice, "nome": nome or codice, "citta": citta, "url": url}
 PY
     done
     chmod -R a+rX "$dir"
+}
+
+# ── sito di presentazione (deploy/sito-pubblico) ─────────────────────────────
+#
+# Se il server ospita il sito di presentazione (es. rechurch.it servito da un
+# nginx a parte), i suoi file arrivano dal repository come il resto: a ogni
+# aggiornamento vengono copiati nella sua cartella. Cartella: SITO_PUBBLICO_DIR
+# nel .env, oppure, se esiste, <cartella di RECHURCH_HOME>/rechurch-sito/html.
+# SITO_PUBBLICO_DIR=no disattiva la copia.
+
+pubblica_sito_pubblico() {
+    local dest src="$REPO_DIR/deploy/sito-pubblico" ts
+    dest="$(get_var "$HOME_DIR/.env" SITO_PUBBLICO_DIR)"
+    if [[ -z "$dest" && -d "$(dirname "$HOME_DIR")/rechurch-sito/html" ]]; then
+        dest="$(dirname "$HOME_DIR")/rechurch-sito/html"
+    fi
+    [[ -n "$dest" && "$dest" != "no" && -d "$dest" && -d "$src" ]] || return 0
+    if [[ -f "$dest/index.html" ]] && ! cmp -s "$src/index.html" "$dest/index.html"; then
+        ts="$(date +%Y%m%d_%H%M%S)"
+        mkdir -p "$HOME_DIR/backups/sito-pubblico"
+        cp "$dest/index.html" "$HOME_DIR/backups/sito-pubblico/index_$ts.html"
+        ls -1t "$HOME_DIR"/backups/sito-pubblico/index_*.html 2>/dev/null | tail -n +11 | xargs -r rm -f
+    fi
+    cp -r "$src/." "$dest/"
+    # Copie di sicurezza lasciate a mano nella cartella pubblica: non devono essere scaricabili
+    rm -f "$dest"/index.html.prima-*
+    chmod -R a+rX "$dest"
 }
 
 caddy_reload() {
