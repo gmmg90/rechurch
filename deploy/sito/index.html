@@ -198,6 +198,8 @@
     var attuale = null, timer = null, richiesta = 0;
 
     el('suffisso').textContent = '.' + dominio;
+    // Pagina su /accedi/ di un sito esistente: il logo riporta al sito principale
+    if (cfg.home) document.querySelector('.logo').href = cfg.home;
     if (cfg.esempio) el('esempio').textContent = cfg.esempio;
     if (cfg.email) {
       var c = el('contatto');
