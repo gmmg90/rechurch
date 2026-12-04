@@ -516,6 +516,16 @@ cmd_update() {
     flock -n 9 || die "C'è già un aggiornamento in corso."
     info "Aggiornamento del codice in $REPO_DIR"
     git -C "$REPO_DIR" pull --ff-only
+    # Il resto lo fa lo script appena scaricato: questo processo ha ancora in
+    # memoria la versione precedente (exec mantiene il lucchetto sul fd 9)
+    exec "$REPO_DIR/deploy/rechurch.sh" update-applica
+}
+
+# Seconda metà dell'aggiornamento, eseguita dalla versione appena scaricata
+cmd_update_applica() {
+    need_root; need_init
+    exec 9>>"$HOME_DIR/.lock-aggiornamento"
+    flock -n 9 || die "C'è già un aggiornamento in corso."
     info "Backup di sicurezza prima dell'aggiornamento"
     cmd_backup all || warn "Backup pre-aggiornamento non riuscito per qualche parrocchia"
     cmd_build
@@ -558,6 +568,7 @@ scrivi_stato_auto() {  # scrivi_stato_auto <esito> <messaggio>
 cmd_auto_update() {
     need_root; need_init
     genera_sito || true
+    pubblica_sito_pubblico || true
     local branch remoto installata
     branch="$(get_var "$HOME_DIR/.env" RECHURCH_BRANCH)"; branch="${branch:-main}"
     if ! git -C "$REPO_DIR" fetch -q origin "$branch"; then
@@ -892,6 +903,7 @@ main() {
         list|ls) cmd_list ;;
         up|regen) cmd_up ;;
         update) cmd_update ;;
+        update-applica) cmd_update_applica ;;
         auto-update) cmd_auto_update ;;
         aggiornamenti) cmd_aggiornamenti "$@" ;;
         backup) cmd_backup "$@" ;;
