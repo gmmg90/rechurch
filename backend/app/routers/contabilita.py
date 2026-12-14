@@ -106,6 +106,16 @@ def create_categoria(
     db: Session = Depends(get_db),
     _: models.Utente = Depends(get_current_user),
 ):
+    data.nome = (data.nome or "").strip()
+    if not data.nome:
+        raise HTTPException(400, "Il nome è obbligatorio")
+    if data.tipo not in ("entrata", "uscita"):
+        raise HTTPException(400, "Il tipo deve essere entrata o uscita")
+    if db.query(models.CategoriaContabile).filter(
+        func.lower(models.CategoriaContabile.nome) == data.nome.lower(),
+        models.CategoriaContabile.tipo == data.tipo,
+    ).first():
+        raise HTTPException(409, f"Esiste già la categoria di {data.tipo} \"{data.nome}\"")
     obj = models.CategoriaContabile(**data.model_dump())
     db.add(obj)
     db.commit()
@@ -167,6 +177,11 @@ def create_fornitore(
     db: Session = Depends(get_db),
     _: models.Utente = Depends(get_current_user),
 ):
+    data.nome = (data.nome or "").strip()
+    if not data.nome:
+        raise HTTPException(400, "Il nome è obbligatorio")
+    if db.query(models.Fornitore).filter(func.lower(models.Fornitore.nome) == data.nome.lower()).first():
+        raise HTTPException(409, f"Esiste già il fornitore \"{data.nome}\"")
     obj = models.Fornitore(**data.model_dump())
     db.add(obj)
     db.commit()

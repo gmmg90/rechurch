@@ -28,6 +28,7 @@ from app.routers import verifiche as verifiche_router
 from app.routers import chiese as chiese_router
 from app.routers import conti as conti_router
 from app.routers import rendiconto as rendiconto_router
+from app.routers import import_anagrafiche as import_anagrafiche_router
 from app.migrations import aggiungi_colonne_mancanti
 
 app = FastAPI(
@@ -70,6 +71,7 @@ _ROUTERS = [
     chiese_router.router,
     conti_router.router,
     rendiconto_router.router,
+    import_anagrafiche_router.router,
 ]
 
 API = "/api"

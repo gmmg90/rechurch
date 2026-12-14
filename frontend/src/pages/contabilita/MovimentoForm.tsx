@@ -5,6 +5,7 @@ import { ArrowLeft, Wallet, Paperclip, X, Download, FileText, Image, Lock } from
 import toast from 'react-hot-toast'
 import { contabilitaApi } from '../../api/client'
 import { ContoSelect, useConti } from './ContiGiroconti'
+import { NuovaCategoriaRapida, NuovoFornitoreRapido } from './Anagrafiche'
 import { erroreApi } from '../../utils/date'
 import { useAuth } from '../../contexts/AuthContext'
 
@@ -61,6 +62,8 @@ function fileIcon(nome: string) {
 
 export default function MovimentoForm() {
   const { data: conti = [] } = useConti()
+  // Creazione al volo di categoria o fornitore, senza lasciare il modulo
+  const [nuova, setNuova] = useState<'categoria' | 'fornitore' | null>(null)
   const { chiesaUtente } = useAuth()
   const { id } = useParams<{ id?: string }>()
   const isEdit = Boolean(id)
@@ -286,7 +289,11 @@ export default function MovimentoForm() {
         {/* Categoria + Fornitore */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Categoria</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-sm font-medium text-gray-700">Categoria</label>
+              <button type="button" onClick={() => setNuova('categoria')} disabled={solaLettura}
+                className="text-xs font-medium text-indigo-600 hover:text-indigo-800 disabled:opacity-40">+ Nuova</button>
+            </div>
             <select
               className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
               value={form.categoria_id}
@@ -299,7 +306,11 @@ export default function MovimentoForm() {
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Fornitore</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-sm font-medium text-gray-700">Fornitore</label>
+              <button type="button" onClick={() => setNuova('fornitore')} disabled={solaLettura}
+                className="text-xs font-medium text-indigo-600 hover:text-indigo-800 disabled:opacity-40">+ Nuovo</button>
+            </div>
             <select
               className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
               value={form.fornitore_id}
@@ -460,6 +471,19 @@ export default function MovimentoForm() {
           </button>
         </div>
       </div>
+      {nuova === 'categoria' && (
+        <NuovaCategoriaRapida
+          tipo={form.tipo}
+          onClose={() => setNuova(null)}
+          onCreata={c => { setForm(f => ({ ...f, categoria_id: String(c.id) })); setNuova(null) }}
+        />
+      )}
+      {nuova === 'fornitore' && (
+        <NuovoFornitoreRapido
+          onClose={() => setNuova(null)}
+          onCreato={x => { setForm(f => ({ ...f, fornitore_id: String(x.id) })); setNuova(null) }}
+        />
+      )}
     </div>
   )
 }
