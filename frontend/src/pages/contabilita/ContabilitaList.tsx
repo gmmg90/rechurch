@@ -1,14 +1,15 @@
 import { useState, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Search, Plus, Pencil, Trash2, Download, Wallet, TrendingUp, TrendingDown, Scale, Paperclip, Lock } from 'lucide-react'
+import { Search, Plus, Pencil, Trash2, Download, Wallet, TrendingUp, TrendingDown, Scale, Paperclip, Lock, FileSpreadsheet } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { contabilitaApi, type CategoriaContabile, type Fornitore } from '../../api/client'
+import { contabilitaApi, type CategoriaContabile, type Fornitore, type TipoAnagrafica } from '../../api/client'
 import { CardList, CardItem, IconAction, Fab } from '../../components/Mobile'
 import { ChiesaFilter, useChiese } from '../../components/ChiesaSelect'
 import { useAuth } from '../../contexts/AuthContext'
 import { erroreApi } from '../../utils/date'
 import { ContiTab, GirocontiTab, SelettoreAnno, SituazioneConti, useAnniContabili } from './ContiGiroconti'
+import { ImportaAnagrafiche } from './Anagrafiche'
 
 type Tab = 'movimenti' | 'giroconti' | 'conti' | 'categorie' | 'fornitori'
 const TAB_LABEL: Record<Tab, string> = {
@@ -54,6 +55,7 @@ export default function ContabilitaList() {
   const [tipoFilter, setTipoFilter] = useState('')
   // Cassa: '' = tutte, 'parrocchia' = cassa della parrocchia, altrimenti id chiesa
   const [cassa, setCassa] = useState('')
+  const [importa, setImporta] = useState<TipoAnagrafica | null>(null)
   const [anno, setAnnoState] = useState<number>(annoIniziale)
   const setAnno = (a: number) => {
     setAnnoState(a)
@@ -489,7 +491,13 @@ export default function ContabilitaList() {
       {/* ── Categorie tab ── */}
       {tab === 'categorie' && (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-          <div className="p-4 border-b border-gray-100 flex justify-end">
+          <div className="p-4 border-b border-gray-100 flex flex-wrap justify-end gap-2">
+            <button
+              onClick={() => setImporta('categorie')}
+              className="flex items-center gap-2 border border-gray-200 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors"
+            >
+              <FileSpreadsheet size={16} /> Importa da Excel
+            </button>
             <button
               onClick={openNewCat}
               className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors"
@@ -566,7 +574,13 @@ export default function ContabilitaList() {
       {/* ── Fornitori tab ── */}
       {tab === 'fornitori' && (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-          <div className="p-4 border-b border-gray-100 flex justify-end">
+          <div className="p-4 border-b border-gray-100 flex flex-wrap justify-end gap-2">
+            <button
+              onClick={() => setImporta('fornitori')}
+              className="flex items-center gap-2 border border-gray-200 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors"
+            >
+              <FileSpreadsheet size={16} /> Importa da Excel
+            </button>
             <button
               onClick={openNewForn}
               className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors"
@@ -776,6 +790,7 @@ export default function ContabilitaList() {
           </div>
         </div>
       )}
+      {importa && <ImportaAnagrafiche tipo={importa} onClose={() => setImporta(null)} />}
     </div>
   )
 }

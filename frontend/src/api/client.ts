@@ -425,6 +425,27 @@ export const reportTemplatesApi = {
     api.get<{ tipo: string; placeholders: Placeholder[] }>(`/report-templates/${tipo}/placeholders`).then(r => r.data),
 }
 
+export type TipoAnagrafica = 'categorie' | 'fornitori'
+
+export interface EsitoImportAnagrafiche {
+  tipo: TipoAnagrafica
+  anteprima: boolean
+  conteggio: { nuova: number; presente: number; errore: number }
+  righe: { riga: number; valori: Record<string, string>; stato: 'nuova' | 'presente' | 'errore'; messaggio: string }[]
+}
+
+/** Import di categorie contabili e fornitori da Excel o CSV (con anteprima) */
+export const importAnagraficheApi = {
+  importa: (tipo: TipoAnagrafica, file: File, anteprima: boolean) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return api.post<EsitoImportAnagrafiche>(`/contabilita/import/${tipo}`, fd, {
+      params: { anteprima }, headers: { 'Content-Type': 'multipart/form-data' },
+    }).then(r => r.data)
+  },
+  modelloUrl: (tipo: TipoAnagrafica) => withToken(`/api/contabilita/import/modello/${tipo}`),
+}
+
 export const importApi = {
   previewCsv: (tipo: string, file: File) => {
     const fd = new FormData()
