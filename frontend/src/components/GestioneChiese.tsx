@@ -4,6 +4,7 @@ import { Church, Plus, Pencil, Trash2, Star, Link2, Check, X } from 'lucide-reac
 import toast from 'react-hot-toast'
 import { chieseApi, type Chiesa } from '../api/client'
 import { useChiese } from './ChiesaSelect'
+import DatiRendiconto, { bozzaDiocesana, datiDiocesani, type BozzaDiocesana } from './DatiRendiconto'
 
 type Bozza = { nome: string; indirizzo: string; citta: string }
 const vuota: Bozza = { nome: '', indirizzo: '', citta: '' }
@@ -31,7 +32,7 @@ export default function GestioneChiese() {
   const qc = useQueryClient()
   const { data: chiese = [], isLoading } = useChiese()
   const [nuova, setNuova] = useState<Bozza>(vuota)
-  const [modifica, setModifica] = useState<({ id: number } & Bozza & Extra) | null>(null)
+  const [modifica, setModifica] = useState<({ id: number; dioc: BozzaDiocesana } & Bozza & Extra) | null>(null)
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['chiese'] })
 
@@ -103,6 +104,15 @@ export default function GestioneChiese() {
                     onChange={e => setModifica({ ...modifica, [k]: e.target.value })} />
                 ))}
               </div>
+              <details className="bg-white border border-gray-100 rounded-xl px-3 py-2">
+                <summary className="text-xs font-semibold text-gray-700 cursor-pointer select-none">
+                  Dati per il rendiconto diocesano
+                </summary>
+                <div className="pt-3">
+                  <DatiRendiconto value={modifica.dioc} onChange={dioc => setModifica({ ...modifica, dioc })}
+                    nota="Stampati nel rendiconto amministrativo della cassa di questa chiesa. Il codice fiscale, se vuoto, è quello della parrocchia." />
+                </div>
+              </details>
               {!c.principale && (
                 <p className="text-[11px] text-gray-500">
                   I certificati dei sacramenti celebrati qui riportano nome, indirizzo e contatti della chiesa;
@@ -122,6 +132,7 @@ export default function GestioneChiese() {
                     indirizzo: modifica.indirizzo.trim() || null,
                     citta: modifica.citta.trim() || null,
                     ...Object.fromEntries(CAMPI_EXTRA.map(({ k }) => [k, modifica[k].trim() || null])),
+                    ...datiDiocesani(modifica.dioc),
                   })}
                   className="flex items-center gap-1 px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50">
                   <Check size={13} /> Salva
@@ -164,7 +175,7 @@ export default function GestioneChiese() {
                   onClick={() => setModifica({
                     id: c.id, nome: c.nome, indirizzo: c.indirizzo ?? '', citta: c.citta ?? '',
                     cap: c.cap ?? '', provincia: c.provincia ?? '', telefono: c.telefono ?? '',
-                    email: c.email ?? '', rettore: c.rettore ?? '',
+                    email: c.email ?? '', rettore: c.rettore ?? '', dioc: bozzaDiocesana(c),
                   })}
                   className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded">
                   <Pencil size={15} />

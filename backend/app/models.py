@@ -38,6 +38,13 @@ class ParrocchiaConfig(Base):
     email = Column(String(200), nullable=True)
     parroco = Column(String(200), nullable=True)
     logo_path = Column(String(500), nullable=True)
+    # Dati del rendiconto diocesano (intestazione e "fuori cassa")
+    codice_fiscale = Column(String(20), nullable=True)
+    cpae_data = Column(Date, nullable=True)  # approvazione del Consiglio Affari Economici
+    cpae_verbale = Column(String(30), nullable=True)
+    crediti = Column(Text, nullable=True)  # JSON: [{"descrizione": "...", "importo": "12.50"}]
+    debiti = Column(Text, nullable=True)
+    titoli = Column(Text, nullable=True)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
@@ -58,6 +65,13 @@ class Chiesa(Base):
     attiva = Column(Boolean, default=True, nullable=False)
     ordine = Column(Integer, default=0, nullable=False)
     note = Column(Text, nullable=True)
+    # Dati del rendiconto diocesano (intestazione e "fuori cassa")
+    codice_fiscale = Column(String(20), nullable=True)
+    cpae_data = Column(Date, nullable=True)  # approvazione del Consiglio Affari Economici
+    cpae_verbale = Column(String(30), nullable=True)
+    crediti = Column(Text, nullable=True)  # JSON: [{"descrizione": "...", "importo": "12.50"}]
+    debiti = Column(Text, nullable=True)
+    titoli = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -206,6 +220,7 @@ class CategoriaContabile(Base):
     tipo = Column(String(10), nullable=False)  # 'entrata' | 'uscita'
     colore = Column(String(7), nullable=True)  # hex color e.g. '#3b82f6'
     note = Column(Text, nullable=True)
+    voce_rendiconto = Column(String(10), nullable=True)  # codice in app/rendiconto_voci.py
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 

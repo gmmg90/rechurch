@@ -136,18 +136,28 @@ def _netto(f: dict) -> Decimal:
     return f["entrate"] - f["uscite"] + f["giro_in"] - f["giro_out"]
 
 
-def situazione_conto(db: Session, conto, anno: int) -> dict:
-    inizio, fine = date(anno, 1, 1), date(anno + 1, 1, 1)
+def periodo(anno: int, mese: Optional[int] = None) -> tuple:
+    """Primo giorno del periodo e primo giorno dopo il periodo (anno o mese)."""
+    if not mese:
+        return date(anno, 1, 1), date(anno + 1, 1, 1)
+    if not 1 <= mese <= 12:
+        raise HTTPException(400, "Mese non valido")
+    return date(anno, mese, 1), (date(anno + 1, 1, 1) if mese == 12 else date(anno, mese + 1, 1))
+
+
+def situazione_conto(db: Session, conto, anno: int, mese: Optional[int] = None) -> dict:
+    """Riporto all'inizio del periodo, flussi del periodo e saldo alla fine."""
+    inizio, fine = periodo(anno, mese)
     apre = conto.data_saldo_iniziale
     iniziale = Decimal(str(conto.saldo_iniziale or 0))
-    if apre is not None and apre >= fine:  # conto aperto dopo quest'anno
+    if apre is not None and apre >= fine:  # conto aperto dopo il periodo
         vuoto = {"entrate": ZERO, "uscite": ZERO, "giro_in": ZERO, "giro_out": ZERO}
         return {"riporto": ZERO, "apertura": ZERO, **vuoto, "saldo_finale": ZERO}
     if apre is None or apre <= inizio:
         riporto = iniziale + _netto(_flussi(db, conto.id, apre, inizio))
         apertura = ZERO
         anno_f = _flussi(db, conto.id, inizio, fine)
-    else:  # aperto durante l'anno: il saldo iniziale è un'"apertura"
+    else:  # aperto durante il periodo: il saldo iniziale è un'"apertura"
         riporto = ZERO
         apertura = iniziale
         anno_f = _flussi(db, conto.id, apre, fine)
@@ -160,13 +170,13 @@ def saldo_attuale(db: Session, conto) -> Decimal:
     return Decimal(str(conto.saldo_iniziale or 0)) + _netto(_flussi(db, conto.id, conto.data_saldo_iniziale, domani))
 
 
-def situazione(db: Session, anno: int, conti: Iterable) -> dict:
+def situazione(db: Session, anno: int, conti: Iterable, mese: Optional[int] = None) -> dict:
     chiese = nomi_chiese(db)
     voci = ("riporto", "apertura", "entrate", "uscite", "giro_in", "giro_out", "saldo_finale")
     per_cassa: dict = {}
     totali = {k: ZERO for k in voci}
     for c in conti:
-        s = situazione_conto(db, c, anno)
+        s = situazione_conto(db, c, anno, mese)
         if not c.attivo and all(v == 0 for v in s.values()):
             continue  # conto chiuso e senza movimenti nell'anno
         cassa = per_cassa.setdefault(c.chiesa_id, {
@@ -383,14 +393,33 @@ def list_anni(db: Session = Depends(get_db), _: models.Utente = Depends(get_curr
 
 
 @router.get("/situazione/")
-def get_situazione(anno: Optional[int] = None, cassa: Optional[str] = None, db: Session = Depends(get_db),
-                   utente: models.Utente = Depends(get_current_user)):
+def get_situazione(anno: Optional[int] = None, cassa: Optional[str] = None, mese: Optional[int] = None,
+                   db: Session = Depends(get_db), utente: models.Utente = Depends(get_current_user)):
     anno = anno or date.today().year
     chiusura = db.get(models.ChiusuraAnno, anno)
-    return {"anno": anno, "chiuso": chiusura is not None,
+    return {"anno": anno, "mese": mese or None, "chiuso": chiusura is not None,
             "chiuso_il": chiusura.chiuso_il if chiusura else None,
             "chiuso_da": chiusura.chiuso_da if chiusura else None,
-            **situazione(db, anno, conti_visibili(db, utente, cassa))}
+            **situazione(db, anno, conti_visibili(db, utente, cassa), mese or None)}
+
+
+@router.get("/mesi/")
+def get_mesi(anno: Optional[int] = None, cassa: Optional[str] = None, db: Session = Depends(get_db),
+             utente: models.Utente = Depends(get_current_user)):
+    """I 12 mesi dell'anno: riporto al 1° del mese, entrate, uscite,
+    giroconti e saldo a fine mese (somma dei conti visibili)."""
+    anno = anno or date.today().year
+    conti = conti_visibili(db, utente, cassa)
+    voci = ("riporto", "apertura", "entrate", "uscite", "giro_in", "giro_out", "saldo_finale")
+    mesi = []
+    for mese in range(1, 13):
+        tot = {k: ZERO for k in voci}
+        for c in conti:
+            s = situazione_conto(db, c, anno, mese)
+            for k in voci:
+                tot[k] += s[k]
+        mesi.append({"mese": mese, **tot})
+    return {"anno": anno, "mesi": mesi}
 
 
 @router.post("/anni/{anno}/chiudi")

@@ -151,7 +151,23 @@ export interface SacramentiParams {
   limit?: number
 }
 
-export interface Chiesa {
+/** Credito, debito o titolo del rendiconto diocesano */
+export interface VoceFuoriCassa {
+  descrizione: string
+  importo: number | string
+}
+
+/** Dati del rendiconto diocesano, nell'anagrafica della parrocchia e di ogni chiesa */
+export interface DatiDiocesani {
+  codice_fiscale?: string | null
+  cpae_data?: string | null
+  cpae_verbale?: string | null
+  crediti?: VoceFuoriCassa[] | null
+  debiti?: VoceFuoriCassa[] | null
+  titoli?: VoceFuoriCassa[] | null
+}
+
+export interface Chiesa extends DatiDiocesani {
   id: number
   nome: string
   indirizzo?: string | null
@@ -272,7 +288,7 @@ export const statsApi = {
   anni: () => api.get<AnniPresenti>('/stats/anni').then(r => r.data),
 }
 
-export interface ParrocchiaConfig {
+export interface ParrocchiaConfig extends DatiDiocesani {
   id: number
   nome: string
   diocesi?: string
@@ -594,7 +610,18 @@ export interface CategoriaContabile {
   tipo: 'entrata' | 'uscita'
   colore?: string
   note?: string
+  voce_rendiconto?: string | null
   created_at?: string
+}
+
+/** Voce del rendiconto diocesano (E1…E17, U18…U42) */
+export interface VoceRendiconto {
+  codice: string
+  tipo: 'entrata' | 'uscita'
+  numero: string
+  testo: string
+  nome: string
+  sezione: 'ord' | 'giro'
 }
 
 export interface Fornitore {
@@ -652,6 +679,10 @@ export interface RiepilogoContabile {
 }
 
 export const contabilitaApi = {
+  vociRendiconto: () =>
+    api.get<VoceRendiconto[]>('/contabilita/voci-rendiconto/').then(r => r.data),
+  creaCategorieDiocesane: () =>
+    api.post<{ create: number; collegate: number }>('/contabilita/categorie/modello-diocesano').then(r => r.data),
   listCategorie: (tipo?: string) =>
     api.get<CategoriaContabile[]>('/contabilita/categorie/', { params: tipo ? { tipo } : {} }).then(r => r.data),
   createCategoria: (data: Omit<CategoriaContabile, 'id' | 'created_at'>) =>
@@ -783,8 +814,20 @@ export interface SituazioneCassa extends VociSituazione {
   conti: SituazioneConto[]
 }
 
+export interface SaldoMese {
+  mese: number
+  riporto: number | string
+  apertura: number | string
+  entrate: number | string
+  uscite: number | string
+  giro_in: number | string
+  giro_out: number | string
+  saldo_finale: number | string
+}
+
 export interface SituazioneAnno {
   anno: number
+  mese?: number | null
   chiuso: boolean
   chiuso_il?: string | null
   chiuso_da?: string | null
@@ -811,8 +854,14 @@ export const contiApi = {
 
   anni: () =>
     api.get<{ corrente: number; anni: AnnoContabile[] }>('/contabilita/anni/').then(r => r.data),
-  situazione: (anno: number, cassa?: string) =>
-    api.get<SituazioneAnno>('/contabilita/situazione/', { params: { anno, ...(cassa ? { cassa } : {}) } }).then(r => r.data),
+  situazione: (anno: number, cassa?: string, mese?: number) =>
+    api.get<SituazioneAnno>('/contabilita/situazione/', {
+      params: { anno, ...(cassa ? { cassa } : {}), ...(mese ? { mese } : {}) },
+    }).then(r => r.data),
+  mesi: (anno: number, cassa?: string) =>
+    api.get<{ anno: number; mesi: SaldoMese[] }>('/contabilita/mesi/', { params: { anno, ...(cassa ? { cassa } : {}) } }).then(r => r.data),
+  meseUrl: (anno: number, mese: number, cassa?: string) =>
+    withToken(`/api/pdf/contabilita-mese?anno=${anno}&mese=${mese}${cassa ? `&cassa=${encodeURIComponent(cassa)}` : ''}`),
   chiudiAnno: (anno: number) => api.post(`/contabilita/anni/${anno}/chiudi`).then(r => r.data),
   riapriAnno: (anno: number) => api.post(`/contabilita/anni/${anno}/riapri`).then(r => r.data),
   rendicontoUrl: (anno: number, cassa?: string) =>

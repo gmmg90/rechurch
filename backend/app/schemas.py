@@ -1,5 +1,7 @@
+import json
 from datetime import date, datetime
-from typing import Annotated, Optional
+from decimal import Decimal
+from typing import Annotated, List, Optional
 from pydantic import BaseModel, BeforeValidator
 
 
@@ -10,6 +12,33 @@ def _empty_to_none(v):
 
 # Data facoltativa che accetta anche la stringa vuota
 OptDate = Annotated[Optional[date], BeforeValidator(_empty_to_none)]
+
+
+class VoceFuoriCassa(BaseModel):
+    """Credito, debito o titolo del rendiconto diocesano."""
+    descrizione: str = ""
+    importo: Decimal = Decimal("0")
+
+
+def _da_json(v):
+    if isinstance(v, str):
+        try:
+            v = json.loads(v) if v.strip() else []
+        except ValueError:
+            return []
+    return v
+
+
+ListaFuoriCassa = Annotated[Optional[List[VoceFuoriCassa]], BeforeValidator(_da_json)]
+
+
+class DatiDiocesani(BaseModel):
+    codice_fiscale: Optional[str] = None
+    cpae_data: OptDate = None
+    cpae_verbale: Optional[str] = None
+    crediti: ListaFuoriCassa = None
+    debiti: ListaFuoriCassa = None
+    titoli: ListaFuoriCassa = None
 
 
 # ─── Auth ─────────────────────────────────────────────────────────────────────
@@ -62,7 +91,7 @@ TokenResponse.model_rebuild()
 
 # ─── ParrocchiaConfig ─────────────────────────────────────────────────────────
 
-class ParrocchiaConfigUpdate(BaseModel):
+class ParrocchiaConfigUpdate(DatiDiocesani):
     nome: Optional[str] = None
     diocesi: Optional[str] = None
     indirizzo: Optional[str] = None
@@ -74,7 +103,7 @@ class ParrocchiaConfigUpdate(BaseModel):
     parroco: Optional[str] = None
 
 
-class ParrocchiaConfigResponse(BaseModel):
+class ParrocchiaConfigResponse(DatiDiocesani):
     id: int
     nome: str
     diocesi: Optional[str] = None
@@ -385,6 +414,7 @@ class CategoriaContabileBase(BaseModel):
     tipo: str  # 'entrata' | 'uscita'
     colore: Optional[str] = None
     note: Optional[str] = None
+    voce_rendiconto: Optional[str] = None
 
 class CategoriaContabileCreate(CategoriaContabileBase):
     pass
@@ -394,6 +424,7 @@ class CategoriaContabileUpdate(BaseModel):
     tipo: Optional[str] = None
     colore: Optional[str] = None
     note: Optional[str] = None
+    voce_rendiconto: Optional[str] = None
 
 class CategoriaContabileResponse(CategoriaContabileBase):
     id: int
@@ -605,7 +636,7 @@ class ReportTemplateResponse(BaseModel):
 
 # ─── Chiese (luoghi di culto della parrocchia) ────────────────────────────────
 
-class ChiesaBase(BaseModel):
+class ChiesaBase(DatiDiocesani):
     nome: str
     indirizzo: Optional[str] = None
     citta: Optional[str] = None
@@ -624,7 +655,7 @@ class ChiesaCreate(ChiesaBase):
     pass
 
 
-class ChiesaUpdate(BaseModel):
+class ChiesaUpdate(DatiDiocesani):
     nome: Optional[str] = None
     indirizzo: Optional[str] = None
     citta: Optional[str] = None

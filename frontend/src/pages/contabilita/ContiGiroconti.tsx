@@ -64,12 +64,15 @@ export function SelettoreAnno({ anno, onChange, className = '' }: {
 }
 
 /** Situazione dei conti nell'anno: riporto, entrate, uscite, giroconti, saldo finale. */
-export function SituazioneConti({ anno, cassa }: { anno: number; cassa: string }) {
+const NOMI_MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio',
+  'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre']
+
+export function SituazioneConti({ anno, cassa, mese = 0 }: { anno: number; cassa: string; mese?: number }) {
   const { hasRole, chiesaUtente } = useAuth()
   const invalida = useInvalidaContabilita()
   const { data: sit, isLoading } = useQuery({
-    queryKey: ['situazione', anno, cassa],
-    queryFn: () => contiApi.situazione(anno, cassa || undefined),
+    queryKey: ['situazione', anno, cassa, mese],
+    queryFn: () => contiApi.situazione(anno, cassa || undefined, mese || undefined),
   })
   const annoCorrente = new Date().getFullYear()
 
@@ -96,7 +99,7 @@ export function SituazioneConti({ anno, cassa }: { anno: number; cassa: string }
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 mb-6">
       <div className="flex flex-wrap items-center gap-2 justify-between px-4 sm:px-5 py-3 border-b border-gray-100">
         <div className="flex items-center gap-2">
-          <h2 className="font-semibold text-gray-800">Situazione conti {anno}</h2>
+          <h2 className="font-semibold text-gray-800">Situazione conti {mese ? `${NOMI_MESI[mese - 1]} ` : ''}{anno}</h2>
           {sit.chiuso ? (
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5"
               title={sit.chiuso_il ? `Chiuso il ${new Date(sit.chiuso_il).toLocaleDateString('it-IT')}${sit.chiuso_da ? ` da ${sit.chiuso_da}` : ''}` : undefined}>
@@ -109,9 +112,16 @@ export function SituazioneConti({ anno, cassa }: { anno: number; cassa: string }
           )}
         </div>
         <div className="flex flex-wrap gap-2">
+          {mese > 0 && (
+            <a href={contiApi.meseUrl(anno, mese, cassa || undefined)} target="_blank" rel="noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-gray-200 rounded-lg hover:bg-gray-50">
+              <FileText size={15} /> PDF di {NOMI_MESI[mese - 1]}
+            </a>
+          )}
           <a href={contiApi.rendicontoUrl(anno, cassa || undefined)} target="_blank" rel="noreferrer"
+            title="Rendiconto amministrativo annuale sul modulo diocesano"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-gray-200 rounded-lg hover:bg-gray-50">
-            <FileText size={15} /> Rendiconto PDF
+            <FileText size={15} /> Rendiconto {anno} PDF
           </a>
           {puoChiudere && (
             <button
@@ -170,11 +180,11 @@ export function SituazioneConti({ anno, cassa }: { anno: number; cassa: string }
           <thead>
             <tr className="text-left text-gray-500 border-b border-gray-100">
               <th className="px-4 py-2.5 font-medium">Conto</th>
-              <th className="px-4 py-2.5 font-medium text-right">Riporto 1/1</th>
+              <th className="px-4 py-2.5 font-medium text-right">{mese ? `Saldo 1/${mese}` : 'Riporto 1/1'}</th>
               <th className="px-4 py-2.5 font-medium text-right">Entrate</th>
               <th className="px-4 py-2.5 font-medium text-right">Uscite</th>
               <th className="px-4 py-2.5 font-medium text-right">Giroconti</th>
-              <th className="px-4 py-2.5 font-medium text-right">Saldo 31/12</th>
+              <th className="px-4 py-2.5 font-medium text-right">{mese ? 'Saldo fine mese' : 'Saldo 31/12'}</th>
             </tr>
           </thead>
           <tbody>
@@ -193,8 +203,10 @@ export function SituazioneConti({ anno, cassa }: { anno: number; cassa: string }
         </table>
       </div>
       <p className="px-4 sm:px-5 py-2 text-[11px] text-gray-400">
-        Il riporto è il saldo al 31/12 dell'anno precedente (per un conto aperto durante l'anno, il saldo iniziale).
-        I giroconti spostano denaro tra conti: non sono entrate né uscite.
+        {mese
+          ? `Il saldo al 1° ${NOMI_MESI[mese - 1]} è quello di fine mese precedente (a gennaio, il riporto dell'anno prima).`
+          : "Il riporto è il saldo al 31/12 dell'anno precedente (per un conto aperto durante l'anno, il saldo iniziale)."}
+        {" "}I giroconti spostano denaro tra conti: non sono entrate né uscite.
       </p>
     </div>
   )
