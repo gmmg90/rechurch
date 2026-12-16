@@ -11,6 +11,7 @@ from app.auth import get_current_user, require_roles
 from app.permessi import solo_parrocchia
 from app.paths import get_uploads_dir
 
+from app.rendiconto_voci import serializza_fuori_cassa
 router = APIRouter(prefix="/config", tags=["config"])
 
 UPLOAD_DIR = str(get_uploads_dir())
@@ -41,7 +42,10 @@ def update_config(
     _: models.Utente = Depends(solo_parrocchia),
 ):
     config = _get_or_create(db)
-    for key, value in data.model_dump(exclude_none=True).items():
+    valori = data.model_dump(exclude_unset=True)
+    if not (valori.get("nome") or "").strip():
+        valori.pop("nome", None)
+    for key, value in serializza_fuori_cassa(valori).items():
         setattr(config, key, value)
     db.commit()
     db.refresh(config)

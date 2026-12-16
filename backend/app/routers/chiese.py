@@ -16,6 +16,7 @@ from app import models, schemas
 from app.auth import get_current_user, require_roles
 from app.permessi import chiesa_utente
 from app.registri import REGISTRI, prossimo_numero
+from app.rendiconto_voci import serializza_fuori_cassa
 
 router = APIRouter(prefix="/chiese", tags=["chiese"])
 
@@ -110,7 +111,7 @@ def create_chiesa(
 ):
     if not data.nome.strip():
         raise HTTPException(status_code=400, detail="Il nome è obbligatorio")
-    obj = models.Chiesa(**data.model_dump())
+    obj = models.Chiesa(**serializza_fuori_cassa(data.model_dump()))
     obj.nome = obj.nome.strip()
     # La prima chiesa inserita diventa automaticamente la parrocchiale
     if db.query(models.Chiesa).count() == 0:
@@ -134,7 +135,7 @@ def update_chiesa(
     _: models.Utente = Depends(require_roles("admin")),
 ):
     obj = _get(db, chiesa_id)
-    valori = data.model_dump(exclude_unset=True)
+    valori = serializza_fuori_cassa(data.model_dump(exclude_unset=True))
     if "nome" in valori:
         valori["nome"] = (valori["nome"] or "").strip()
         if not valori["nome"]:

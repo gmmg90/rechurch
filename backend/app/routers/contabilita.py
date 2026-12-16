@@ -31,6 +31,8 @@ from app.auth import get_current_user
 from app.routers.chiese import applica_chiesa
 from app.permessi import chiesa_utente, forza_chiesa, verifica_record
 from app.routers.conti import anni_chiusi, assegna_conto, verifica_anni_aperti
+from app.rendiconto_voci import VOCI, VOCE, voce_valida
+from app.auth import require_roles
 
 router = APIRouter(prefix="/contabilita", tags=["contabilita"])
 
@@ -116,6 +118,9 @@ def create_categoria(
         models.CategoriaContabile.tipo == data.tipo,
     ).first():
         raise HTTPException(409, f"Esiste già la categoria di {data.tipo} \"{data.nome}\"")
+    data.voce_rendiconto = data.voce_rendiconto or None
+    if not voce_valida(data.voce_rendiconto, data.tipo):
+        raise HTTPException(400, "Voce del rendiconto non valida per questo tipo")
     obj = models.CategoriaContabile(**data.model_dump())
     db.add(obj)
     db.commit()
@@ -134,10 +139,45 @@ def update_categoria(
     if not obj:
         raise HTTPException(404, "Categoria non trovata")
     for k, v in data.model_dump(exclude_unset=True).items():
-        setattr(obj, k, v)
+        setattr(obj, k, v or None if k == "voce_rendiconto" else v)
+    if obj.voce_rendiconto and not voce_valida(obj.voce_rendiconto, obj.tipo):
+        raise HTTPException(400, "Voce del rendiconto non valida per questo tipo")
     db.commit()
     db.refresh(obj)
     return obj
+
+
+@router.get("/voci-rendiconto/")
+def voci_rendiconto(_: models.Utente = Depends(get_current_user)):
+    """Voci del rendiconto diocesano, per collegarle alle categorie."""
+    return [VOCE[v[0]] for v in VOCI]
+
+
+@router.post("/categorie/modello-diocesano")
+def crea_categorie_diocesane(
+    db: Session = Depends(get_db),
+    _: models.Utente = Depends(require_roles("admin", "economo", "segreteria")),
+):
+    """Crea una categoria per ogni voce del rendiconto diocesano che non ha
+    ancora una categoria collegata. Una categoria esistente con lo stesso nome
+    viene collegata invece di essere duplicata."""
+    C = models.CategoriaContabile
+    collegate = {v for (v,) in db.query(C.voce_rendiconto).filter(C.voce_rendiconto.isnot(None)).all()}
+    create, collegate_ora = 0, 0
+    for codice, tipo, _n, _t, nome, _s in VOCI:
+        if codice in collegate:
+            continue
+        esistente = db.query(C).filter(func.lower(C.nome) == nome.lower(), C.tipo == tipo).first()
+        if esistente:
+            if not esistente.voce_rendiconto:
+                esistente.voce_rendiconto = codice
+                collegate_ora += 1
+            continue
+        db.add(C(nome=nome, tipo=tipo, voce_rendiconto=codice,
+                 colore="#16a34a" if tipo == "entrata" else "#dc2626"))
+        create += 1
+    db.commit()
+    return {"create": create, "collegate": collegate_ora}
 
 
 @router.delete("/categorie/{id}", status_code=204)

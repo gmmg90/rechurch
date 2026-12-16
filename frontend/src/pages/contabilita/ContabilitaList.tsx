@@ -1,19 +1,20 @@
 import { useState, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Search, Plus, Pencil, Trash2, Download, Wallet, TrendingUp, TrendingDown, Scale, Paperclip, Lock, FileSpreadsheet } from 'lucide-react'
+import { Search, Plus, Pencil, Trash2, Download, Wallet, TrendingUp, TrendingDown, Scale, Paperclip, Lock, FileSpreadsheet, Landmark } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { contabilitaApi, type CategoriaContabile, type Fornitore, type TipoAnagrafica } from '../../api/client'
+import { contabilitaApi, type CategoriaContabile, type Fornitore, type TipoAnagrafica, type VoceRendiconto } from '../../api/client'
 import { CardList, CardItem, IconAction, Fab } from '../../components/Mobile'
 import { ChiesaFilter, useChiese } from '../../components/ChiesaSelect'
 import { useAuth } from '../../contexts/AuthContext'
 import { erroreApi } from '../../utils/date'
 import { ContiTab, GirocontiTab, SelettoreAnno, SituazioneConti, useAnniContabili } from './ContiGiroconti'
 import { ImportaAnagrafiche } from './Anagrafiche'
+import { MESI, MesiTab, SelettoreMese, limitiMese } from './Mensile'
 
-type Tab = 'movimenti' | 'giroconti' | 'conti' | 'categorie' | 'fornitori'
+type Tab = 'movimenti' | 'mesi' | 'giroconti' | 'conti' | 'categorie' | 'fornitori'
 const TAB_LABEL: Record<Tab, string> = {
-  movimenti: 'Movimenti', giroconti: 'Giroconti', conti: 'Conti', categorie: 'Categorie', fornitori: 'Fornitori',
+  movimenti: 'Movimenti', mesi: 'Mesi', giroconti: 'Giroconti', conti: 'Conti', categorie: 'Categorie', fornitori: 'Fornitori',
 }
 
 // Anno contabile scelto: ricordato per la sessione del browser
@@ -57,17 +58,26 @@ export default function ContabilitaList() {
   const [cassa, setCassa] = useState('')
   const [importa, setImporta] = useState<TipoAnagrafica | null>(null)
   const [anno, setAnnoState] = useState<number>(annoIniziale)
+  const [dal, setDal] = useState('')
+  const [al, setAl] = useState('')
   const setAnno = (a: number) => {
     setAnnoState(a)
+    setMeseState(0); setDal(''); setAl('')
     try { sessionStorage.setItem(ANNO_KEY, String(a)) } catch { /* ignora */ }
   }
+  // Mese scelto (0 = tutto l'anno): filtra movimenti e riepilogo e mostra la situazione del mese
+  const [mese, setMeseState] = useState(0)
+  const setMese = (m: number) => {
+    setMeseState(m)
+    const [d, a] = m ? limitiMese(anno, m) : ['', '']
+    setDal(d); setAl(a)
+  }
+  const periodo = mese ? `${MESI[mese - 1]} ${anno}` : String(anno)
   const { data: anniData } = useAnniContabili()
   const annoChiuso = !!anniData?.anni.find(a => a.anno === anno)?.chiuso
   const { data: chiese = [] } = useChiese()
-  const { chiesaUtente } = useAuth()
+  const { chiesaUtente, hasRole } = useAuth()
   const conCasse = chiese.length > 0 && chiesaUtente === null
-  const [dal, setDal] = useState('')
-  const [al, setAl] = useState('')
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -122,7 +132,31 @@ export default function ContabilitaList() {
     enabled: tab === 'fornitori' || tab === 'movimenti',
   })
 
+  const { data: voci = [] } = useQuery<VoceRendiconto[]>({
+    queryKey: ['voci-rendiconto'],
+    queryFn: contabilitaApi.vociRendiconto,
+    enabled: tab === 'categorie',
+    staleTime: Infinity,
+  })
+
   // ─── Mutations ─────────────────────────────────────────────────────────────
+
+  const puoCreareDiocesane = hasRole('admin', 'economo', 'segreteria')
+  const creaDiocesane = useMutation({
+    mutationFn: contabilitaApi.creaCategorieDiocesane,
+    onSuccess: r => {
+      qc.invalidateQueries({ queryKey: ['categorie'] })
+      toast.success(r.create || r.collegate
+        ? `${r.create} categorie create${r.collegate ? `, ${r.collegate} esistenti collegate` : ''}`
+        : 'Tutte le voci hanno già una categoria')
+    },
+    onError: e => toast.error(erroreApi(e, 'Operazione non riuscita')),
+  })
+  const aggiornaVoce = useMutation({
+    mutationFn: ({ id, voce }: { id: number; voce: string }) => contabilitaApi.updateCategoria(id, { voce_rendiconto: voce || null }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['categorie'] }),
+    onError: e => toast.error(erroreApi(e, 'Voce non salvata')),
+  })
 
   const delMovimento = useMutation({
     mutationFn: (id: number) => contabilitaApi.deleteMovimento(id),
@@ -252,11 +286,12 @@ export default function ContabilitaList() {
           <Wallet className="text-indigo-600" size={28} />
           <div>
             <h1 className="text-2xl font-bold text-gray-800">Contabilità</h1>
-            <p className="text-gray-500 text-sm mt-0.5">Anno contabile {anno}{annoChiuso ? ' — chiuso' : ''}</p>
+            <p className="text-gray-500 text-sm mt-0.5">Anno contabile {anno}{annoChiuso ? ' — chiuso' : ''}{mese ? ` · ${MESI[mese - 1]}` : ''}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           <SelettoreAnno anno={anno} onChange={setAnno} className="flex-1 md:flex-none" />
+          <SelettoreMese mese={mese} onChange={setMese} className="flex-1 md:flex-none" />
           {conCasse && (
             <ChiesaFilter
               value={cassa}
@@ -293,18 +328,18 @@ export default function ContabilitaList() {
             <Scale className={saldoPositivo ? 'text-indigo-600' : 'text-red-600'} size={22} />
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] sm:text-xs text-gray-500 font-medium uppercase tracking-wide">Avanzo {anno}</p>
+            <p className="text-[11px] sm:text-xs text-gray-500 font-medium uppercase tracking-wide">{saldoPositivo ? 'Avanzo' : 'Disavanzo'} {periodo}</p>
             <p className={`text-[15px] sm:text-xl font-bold tabular-nums truncate ${saldoPositivo ? 'text-indigo-600' : 'text-red-600'}`}>{formatEur(saldo)}</p>
           </div>
         </div>
       </div>
 
       {/* Situazione dei conti con riporto dall'anno precedente */}
-      <SituazioneConti anno={anno} cassa={cassa} />
+      <SituazioneConti anno={anno} cassa={cassa} mese={mese} />
 
       {/* Tab switcher */}
       <div className="flex gap-1 mb-4 bg-gray-100 rounded-lg p-1 w-full md:w-fit overflow-x-auto">
-        {(['movimenti', 'giroconti', 'conti', 'categorie', 'fornitori'] as Tab[]).map(t => (
+        {(['movimenti', 'mesi', 'giroconti', 'conti', 'categorie', 'fornitori'] as Tab[]).map(t => (
           <button
             key={t}
             onClick={() => { setTab(t); setDeleteConfirm(null) }}
@@ -348,7 +383,7 @@ export default function ContabilitaList() {
                 value={dal}
                 min={`${anno}-01-01`}
                 max={`${anno}-12-31`}
-                onChange={e => setDal(e.target.value)}
+                onChange={e => { setDal(e.target.value); setMeseState(0) }}
               />
             </div>
             <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-2 flex-1 md:flex-none min-w-0">
@@ -359,7 +394,7 @@ export default function ContabilitaList() {
                 value={al}
                 min={`${anno}-01-01`}
                 max={`${anno}-12-31`}
-                onChange={e => setAl(e.target.value)}
+                onChange={e => { setAl(e.target.value); setMeseState(0) }}
               />
             </div>
             <div className="flex gap-2 w-full md:w-auto md:ml-auto">
@@ -384,7 +419,7 @@ export default function ContabilitaList() {
           {loadingMovimenti ? (
             <div className="p-4 sm:p-8 text-center text-gray-400">Caricamento...</div>
           ) : movimenti.length === 0 ? (
-            <div className="p-4 sm:p-8 text-center text-gray-400">Nessun movimento nel {anno}</div>
+            <div className="p-4 sm:p-8 text-center text-gray-400">Nessun movimento {mese ? `a ${periodo}` : `nel ${anno}`}</div>
           ) : (<>
             <CardList>
               {movimenti.map(m => (
@@ -485,6 +520,7 @@ export default function ContabilitaList() {
         </div>
       )}
 
+      {tab === 'mesi' && <MesiTab anno={anno} cassa={cassa} onApriMese={m => { setMese(m); setTab('movimenti') }} />}
       {tab === 'giroconti' && <GirocontiTab anno={anno} cassa={cassa} annoChiuso={annoChiuso} />}
       {tab === 'conti' && <ContiTab />}
 
@@ -492,6 +528,21 @@ export default function ContabilitaList() {
       {tab === 'categorie' && (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
           <div className="p-4 border-b border-gray-100 flex flex-wrap justify-end gap-2">
+            <p className="text-xs text-gray-500 mr-auto self-center max-w-md">
+              Collega ogni categoria a una voce del rendiconto diocesano: il PDF annuale si compila da solo.
+              Le categorie non collegate vanno in &laquo;Altre entrate&raquo; o &laquo;Altre spese&raquo;.
+            </p>
+            {puoCreareDiocesane && (
+              <button
+                onClick={() => {
+                  if (confirm('Creare le categorie del rendiconto diocesano (offerte, questue, collette, utenze, culto…)?\n\nLe voci che hanno già una categoria collegata non vengono duplicate.')) creaDiocesane.mutate()
+                }}
+                disabled={creaDiocesane.isPending}
+                className="flex items-center gap-2 border border-indigo-200 text-indigo-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-50 transition-colors disabled:opacity-50"
+              >
+                <Landmark size={16} /> Crea dal modello diocesano
+              </button>
+            )}
             <button
               onClick={() => setImporta('categorie')}
               className="flex items-center gap-2 border border-gray-200 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors"
@@ -518,6 +569,7 @@ export default function ContabilitaList() {
                     <th className="px-4 py-3 font-medium">Colore</th>
                     <th className="px-4 py-3 font-medium">Nome</th>
                     <th className="px-4 py-3 font-medium">Tipo</th>
+                    <th className="px-4 py-3 font-medium">Voce del rendiconto</th>
                     <th className="px-4 py-3 font-medium">Note</th>
                     <th className="px-4 py-3 font-medium w-24"></th>
                   </tr>
@@ -538,6 +590,19 @@ export default function ContabilitaList() {
                         }`}>
                           {c.tipo === 'entrata' ? 'Entrata' : 'Uscita'}
                         </span>
+                      </td>
+                      <td className="px-4 py-2">
+                        <select
+                          value={c.voce_rendiconto ?? ''}
+                          onChange={e => aggiornaVoce.mutate({ id: c.id, voce: e.target.value })}
+                          className={`w-56 max-w-full px-2 py-1.5 border rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300 ${c.voce_rendiconto ? 'border-gray-200 text-gray-700' : 'border-amber-200 text-amber-700'}`}
+                          aria-label={`Voce del rendiconto di ${c.nome}`}
+                        >
+                          <option value="">{c.tipo === 'entrata' ? '9. Altre entrate (non collegata)' : '32. Altre spese (non collegata)'}</option>
+                          {voci.filter(v => v.tipo === c.tipo).map(v => (
+                            <option key={v.codice} value={v.codice}>{v.numero}. {v.nome}</option>
+                          ))}
+                        </select>
                       </td>
                       <td className="px-4 py-3 text-gray-500">{c.note || '—'}</td>
                       <td className="px-4 py-3">

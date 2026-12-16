@@ -4,8 +4,9 @@ import { Save, Upload, Trash2, Building2, Database, Download } from 'lucide-reac
 import toast from 'react-hot-toast'
 import { configApi, backupApi, type ParrocchiaConfig } from '../api/client'
 import GestioneChiese from '../components/GestioneChiese'
+import DatiRendiconto, { bozzaDiocesana, datiDiocesani } from '../components/DatiRendiconto'
 
-type FormData = Omit<ParrocchiaConfig, 'id' | 'logo_path' | 'updated_at'>
+type FormData = Omit<ParrocchiaConfig, 'id' | 'logo_path' | 'updated_at' | 'codice_fiscale' | 'cpae_data' | 'cpae_verbale' | 'crediti' | 'debiti' | 'titoli'>
 
 export default function Impostazioni() {
   const qc = useQueryClient()
@@ -22,8 +23,11 @@ export default function Impostazioni() {
     provincia: '', telefono: '', email: '', parroco: '',
   })
 
+  const [dioc, setDioc] = useState(bozzaDiocesana())
+
   useEffect(() => {
     if (config) {
+      setDioc(bozzaDiocesana(config))
       setForm({
         nome:      config.nome      ?? '',
         diocesi:   config.diocesi   ?? '',
@@ -43,7 +47,7 @@ export default function Impostazioni() {
   }, [config])
 
   const saveMut = useMutation({
-    mutationFn: () => configApi.update(form),
+    mutationFn: () => configApi.update({ ...form, ...datiDiocesani(dioc) }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['config'] })
       toast.success('Impostazioni salvate')
@@ -206,6 +210,13 @@ export default function Impostazioni() {
           <Field label="Email" value={form.email ?? ''} onChange={set('email')} placeholder="parrocchia@diocesi.it" />
           <Field label="Nome parroco" value={form.parroco ?? ''} onChange={set('parroco')} placeholder="Don Mario Rossi — appare nella firma del certificato" />
         </div>
+      </div>
+
+      {/* Rendiconto diocesano */}
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6">
+        <h2 className="text-sm font-semibold text-gray-700 mb-1">Dati per il rendiconto diocesano</h2>
+        <DatiRendiconto value={dioc} onChange={setDioc}
+          nota="Intestazione e voci &quot;fuori cassa&quot; del rendiconto amministrativo della parrocchia. Per ogni chiesa li trovi nella sua scheda, in Chiese della parrocchia." />
       </div>
 
       {/* Anteprima intestazione */}
