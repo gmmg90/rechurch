@@ -6,10 +6,10 @@ import toast from 'react-hot-toast'
 import { contabilitaApi } from '../../api/client'
 import { ContoSelect, useConti } from './ContiGiroconti'
 import { NuovaCategoriaRapida, NuovoFornitoreRapido } from './Anagrafiche'
-import { erroreApi } from '../../utils/date'
+import { erroreApi, oggiISO } from '../../utils/date'
 import { useAuth } from '../../contexts/AuthContext'
 
-const today = () => new Date().toISOString().split('T')[0]
+const today = () => oggiISO()
 
 async function scaricaAllegato(id: number, nome?: string) {
   try {

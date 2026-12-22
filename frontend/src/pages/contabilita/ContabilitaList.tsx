@@ -17,14 +17,17 @@ const TAB_LABEL: Record<Tab, string> = {
   movimenti: 'Movimenti', mesi: 'Mesi', giroconti: 'Giroconti', conti: 'Conti', categorie: 'Categorie', fornitori: 'Fornitori',
 }
 
-// Anno contabile scelto: ricordato per la sessione del browser
+// Anno contabile scelto: ricordato per la sessione del browser, ma solo
+// nell'anno solare in cui è stato scelto. Dopo capodanno si riparte dall'anno
+// nuovo anche se l'app è rimasta aperta (o installata) da prima.
 const ANNO_KEY = 'rechurch_anno_contabile'
 function annoIniziale(): number {
+  const corrente = new Date().getFullYear()
   try {
-    const v = Number(sessionStorage.getItem(ANNO_KEY))
-    if (v > 1900) return v
+    const [anno, sceltoNel] = (sessionStorage.getItem(ANNO_KEY) ?? '').split('|').map(Number)
+    if (anno > 1900 && sceltoNel === corrente) return anno
   } catch { /* storage non disponibile */ }
-  return new Date().getFullYear()
+  return corrente
 }
 
 const formatEur = (amount: number) =>
@@ -63,7 +66,7 @@ export default function ContabilitaList() {
   const setAnno = (a: number) => {
     setAnnoState(a)
     setMeseState(0); setDal(''); setAl('')
-    try { sessionStorage.setItem(ANNO_KEY, String(a)) } catch { /* ignora */ }
+    try { sessionStorage.setItem(ANNO_KEY, `${a}|${new Date().getFullYear()}`) } catch { /* ignora */ }
   }
   // Mese scelto (0 = tutto l'anno): filtra movimenti e riepilogo e mostra la situazione del mese
   const [mese, setMeseState] = useState(0)

@@ -7,12 +7,12 @@ import {
 } from '../../api/client'
 import { useAuth } from '../../contexts/AuthContext'
 import { useChiese } from '../../components/ChiesaSelect'
-import { erroreApi } from '../../utils/date'
+import { erroreApi, oggiISO } from '../../utils/date'
 
 export const formatEur = (v: number | string | null | undefined) =>
   new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' }).format(Number(v ?? 0))
 
-const oggi = () => new Date().toISOString().slice(0, 10)
+const oggi = () => oggiISO()
 const inputCls = 'w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300'
 
 const TIPI: { value: TipoConto; label: string }[] = [

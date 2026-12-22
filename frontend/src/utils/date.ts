@@ -12,6 +12,13 @@ export function formatDate(iso?: string | null): string {
   return `${m[3]}-${m[2]}-${m[1]}`
 }
 
+/** Data di oggi (yyyy-mm-dd) secondo l'orologio locale, non UTC: dopo mezzanotte
+ *  è già il giorno nuovo (toISOString() darebbe ancora ieri fino all'1 o alle 2). */
+export function oggiISO(d: Date = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
 export function parseItDate(value: string): string | null {
   // gg-mm-aaaa o gg/mm/aaaa -> yyyy-mm-dd
   const m = value.trim().match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/)
