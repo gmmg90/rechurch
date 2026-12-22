@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { contabilitaApi, type MovimentoContabile } from '../api/client'
+import { oggiISO } from '../utils/date'
 
 type Step = 'capture' | 'preview' | 'select' | 'done'
 
@@ -87,7 +88,7 @@ export default function Scanner() {
       if (createNew) {
         if (!newImporto || !newDesc) throw new Error('Compila importo e descrizione')
         const mov = await contabilitaApi.createMovimento({
-          data: new Date().toISOString().split('T')[0],
+          data: oggiISO(),
           tipo: newTipo,
           importo: parseFloat(newImporto),
           descrizione: newDesc,

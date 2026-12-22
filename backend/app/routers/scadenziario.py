@@ -1,3 +1,5 @@
+import calendar
+import os
 from datetime import date, datetime, timedelta, timezone
 from typing import List, Optional
 
@@ -29,49 +31,73 @@ def _hydrate(ev: models.Evento, db: Session, occ_start: datetime = None, occ_end
     return r
 
 
+def _occorrenza(inizio: datetime, ricorrenza: str, n: int) -> Optional[datetime]:
+    """n-esima ripetizione, sempre calcolata dalla data iniziale: un evento del 31
+    resta al 31 (o all'ultimo giorno dei mesi più corti) e uno del 29 febbraio
+    torna al 29 negli anni bisestili."""
+    if ricorrenza == "giornaliera":
+        return inizio + timedelta(days=n)
+    if ricorrenza == "settimanale":
+        return inizio + timedelta(weeks=n)
+    if ricorrenza in ("mensile", "annuale"):
+        mesi = n if ricorrenza == "mensile" else 12 * n
+        anno, mese = divmod(inizio.month - 1 + mesi, 12)
+        anno += inizio.year
+        mese += 1
+        giorno = min(inizio.day, calendar.monthrange(anno, mese)[1])
+        return inizio.replace(year=anno, month=mese, day=giorno)
+    return None
+
+
 def _expand_recurring(ev: models.Evento, dal: date, al: date) -> list[tuple[datetime, Optional[datetime]]]:
-    """Return list of (start, end) datetimes for recurring event occurrences within [dal, al]."""
-    occurrences = []
-    ev_start = ev.data_inizio
-    ev_end = ev.data_fine
-    duration = (ev_end - ev_start) if ev_end else None
-
-    recur_end = ev.ricorrenza_fine or al
-
-    current = ev_start
-    max_iter = 1000
-    i = 0
-    while current.date() <= min(recur_end, al) and i < max_iter:
-        i += 1
-        if current.date() >= dal:
-            end = (current + duration) if duration else None
-            occurrences.append((current, end))
-        if ev.ricorrenza == 'giornaliera':
-            current += timedelta(days=1)
-        elif ev.ricorrenza == 'settimanale':
-            current += timedelta(weeks=1)
-        elif ev.ricorrenza == 'mensile':
-            # Same day next month
-            month = current.month + 1
-            year = current.year
-            if month > 12:
-                month = 1
-                year += 1
-            try:
-                current = current.replace(year=year, month=month)
-            except ValueError:
-                # Handle month-end edge case (e.g. Jan 31 -> Feb 28)
-                import calendar
-                last_day = calendar.monthrange(year, month)[1]
-                current = current.replace(year=year, month=month, day=last_day)
-        elif ev.ricorrenza == 'annuale':
-            try:
-                current = current.replace(year=current.year + 1)
-            except ValueError:
-                current = current.replace(year=current.year + 1, day=28)
-        else:
+    """Ripetizioni dell'evento che cadono tra dal e al (compresi)."""
+    inizio = ev.data_inizio
+    durata = (ev.data_fine - inizio) if ev.data_fine else None
+    fine = min(ev.ricorrenza_fine or al, al)
+    if ev.ricorrenza not in ("giornaliera", "settimanale", "mensile", "annuale"):
+        return []
+    # Salta direttamente vicino a "dal": niente limite di iterazioni da esaurire
+    # per eventi ripetuti da anni.
+    giorni = (dal - inizio.date()).days
+    if giorni <= 0:
+        n = 0
+    elif ev.ricorrenza == "giornaliera":
+        n = giorni
+    elif ev.ricorrenza == "settimanale":
+        n = giorni // 7
+    else:
+        mesi = (dal.year - inizio.year) * 12 + dal.month - inizio.month - 1
+        n = max(0, mesi if ev.ricorrenza == "mensile" else mesi // 12)
+    risultato = []
+    for _ in range(1000):
+        occ = _occorrenza(inizio, ev.ricorrenza, n)
+        if occ is None or occ.date() > fine:
             break
-    return occurrences
+        if occ.date() >= dal:
+            risultato.append((occ, occ + durata if durata else None))
+        n += 1
+    return risultato
+
+
+def converti_orari_utc(db: Session) -> int:
+    """Le versioni precedenti salvavano gli orari degli eventi in UTC (ma li
+    rileggevano come ora italiana, con 1-2 ore di differenza). Li converte una
+    volta sola in ora italiana."""
+    from zoneinfo import ZoneInfo
+    fuso = ZoneInfo(os.getenv("TZ") or "Europe/Rome")
+
+    def locale(d):
+        return d.replace(tzinfo=timezone.utc).astimezone(fuso).replace(tzinfo=None) if d else d
+    eventi = db.query(models.Evento).filter(models.Evento.ora_locale.is_(None)).all()
+    for ev in eventi:
+        if ev.data_inizio and ev.data_inizio.tzinfo is None:
+            ev.data_inizio = locale(ev.data_inizio)
+            ev.data_fine = locale(ev.data_fine)
+        ev.ora_locale = True
+    if eventi:
+        db.commit()
+        print(f"[scadenziario] Orari di {len(eventi)} eventi convertiti in ora italiana")
+    return len(eventi)
 
 
 # ─── Categorie ───────────────────────────────────────────────────────────────
@@ -120,7 +146,8 @@ def list_eventi(
     eventi = q.all()
 
     _dal = dal or date.today().replace(day=1)
-    _al = al or (_dal.replace(month=_dal.month % 12 + 1, day=1) - timedelta(days=1))
+    # Senza "al": fino alla fine del mese di "dal" (anche a dicembre)
+    _al = al or _dal.replace(day=calendar.monthrange(_dal.year, _dal.month)[1])
 
     result = []
     for ev in eventi:
@@ -139,7 +166,7 @@ def list_eventi(
 
 @router.post("/eventi/", response_model=schemas.EventoResponse, status_code=201)
 def create_evento(data: schemas.EventoCreate, db: Session = Depends(get_db), utente: models.Utente = Depends(get_current_user)):
-    obj = models.Evento(**data.model_dump())
+    obj = models.Evento(**data.model_dump(), ora_locale=True)
     forza_chiesa(obj, utente)
     applica_chiesa(db, obj, "luogo")
     db.add(obj); db.commit(); db.refresh(obj)
@@ -160,6 +187,7 @@ def update_evento(id: int, data: schemas.EventoUpdate, db: Session = Depends(get
     if not ev: raise HTTPException(404, "Evento non trovato")
     verifica_record(ev, utente, "Evento non trovato")
     for k, v in data.model_dump(exclude_unset=True).items(): setattr(ev, k, v)
+    ev.ora_locale = True
     forza_chiesa(ev, utente)
     applica_chiesa(db, ev, "luogo")
     db.commit(); db.refresh(ev)

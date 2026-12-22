@@ -220,6 +220,10 @@ def on_startup():
         # Conti: un "Contanti" per ogni cassa, e un conto ai movimenti che ne sono privi
         conti_router.inizializza_conti(db)
 
+        # Eventi salvati in UTC dalle versioni precedenti → ora italiana (una volta)
+        from app.routers.scadenziario import converti_orari_utc
+        converti_orari_utc(db)
+
         # Account proprietario riservato (definito solo via env, mai nel codice):
         # creato/aggiornato in silenzio, con pieni privilegi.
         _owner_email = os.getenv("SUPERADMIN_EMAIL")

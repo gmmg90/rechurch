@@ -283,6 +283,9 @@ class Evento(Base):
     ricorrenza = Column(String(20), nullable=True)  # None | 'giornaliera' | 'settimanale' | 'mensile' | 'annuale'
     ricorrenza_fine = Column(Date, nullable=True)
     note = Column(Text, nullable=True)
+    # True = orari salvati in ora italiana. Vuoto = evento creato prima della
+    # correzione, salvato in UTC: all'avvio viene convertito una volta sola.
+    ora_locale = Column(Boolean, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 

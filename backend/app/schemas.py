@@ -1,8 +1,9 @@
 import json
+import os
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, List, Optional
-from pydantic import BaseModel, BeforeValidator
+from pydantic import AfterValidator, BaseModel, BeforeValidator
 
 
 def _empty_to_none(v):
@@ -12,6 +13,18 @@ def _empty_to_none(v):
 
 # Data facoltativa che accetta anche la stringa vuota
 OptDate = Annotated[Optional[date], BeforeValidator(_empty_to_none)]
+
+
+def ora_locale(v):
+    """Orario con fuso (es. "…T23:30:00Z" dal browser) → ora italiana senza fuso,
+    come viene salvato nel database. Senza fuso resta com'è."""
+    if isinstance(v, datetime) and v.tzinfo is not None:
+        from zoneinfo import ZoneInfo
+        return v.astimezone(ZoneInfo(os.getenv("TZ") or "Europe/Rome")).replace(tzinfo=None)
+    return v
+
+
+OraLocale = Annotated[datetime, AfterValidator(ora_locale)]
 
 
 class VoceFuoriCassa(BaseModel):
@@ -528,8 +541,8 @@ class CategoriaEventoResponse(CategoriaEventoBase):
 class EventoBase(BaseModel):
     titolo: str
     descrizione: Optional[str] = None
-    data_inizio: datetime
-    data_fine: Optional[datetime] = None
+    data_inizio: OraLocale
+    data_fine: Optional[OraLocale] = None
     tutto_il_giorno: bool = False
     luogo: Optional[str] = None
     chiesa_id: Optional[int] = None
@@ -544,8 +557,8 @@ class EventoCreate(EventoBase):
 class EventoUpdate(BaseModel):
     titolo: Optional[str] = None
     descrizione: Optional[str] = None
-    data_inizio: Optional[datetime] = None
-    data_fine: Optional[datetime] = None
+    data_inizio: Optional[OraLocale] = None
+    data_fine: Optional[OraLocale] = None
     tutto_il_giorno: Optional[bool] = None
     luogo: Optional[str] = None
     chiesa_id: Optional[int] = None
